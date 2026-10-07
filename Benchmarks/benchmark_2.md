@@ -11,7 +11,7 @@ Two restart strategies were initially investigated:
 - **Full Restart**, where the state is fully reinitialized from the available measurement.
 - **Hybrid Restart**, where the measured position is reinitialized while the predicted velocity is preserved.
 
-For both strategies, different restart thresholds are evaluated to identify an appropriate trade-off between availability and estimation accuracy.
+For both strategies, different restart thresholds, based on covariance matrices, are evaluated to identify an appropriate trade-off between availability and estimation accuracy.
 
 ---
 
@@ -34,6 +34,8 @@ The following configurations from Benchmark 1 are used as references:
 ## 3. Global Evaluation of the Restart Strategy
 
 ### 3.1 Full Restart
+
+The heuristic reset compares the trace of the predicted covariance matrix with that of the covariance obtained by reinitializing the filter with the new (full) measurement. If their ratio exceeds a predefined threshold, the filter is reset using the new measurement.
 
 The Full Restart strategy was evaluated using several restart thresholds.
 

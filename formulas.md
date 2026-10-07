@@ -58,7 +58,7 @@ where
 
 The innovation is
 
-`ν = z_meas - z_pred`
+`Y = z_meas - z_pred`
 
 ---
 
@@ -113,9 +113,17 @@ Instead of measuring distances with circles (Euclidean geometry), the Mahalanobi
 
 The squared Mahalanobis distance `D²` is compared with a threshold `γ`.
 
-Assuming Gaussian errors, `D²` follows a Chi-square distribution whose degrees of freedom correspond to the measurement dimension:
+Assuming consistency between prediction model and target behaviour as well as gaussian errors:
 
-`D² ~ χ²(n)`
+$$
+\tilde{y}_k \sim \mathcal{N}(0, S_k)
+$$ 
+
+`D²` follows a Chi-square distribution whose degrees of freedom correspond to the measurement dimension:
+
+$$
+D^2 \sim \chi^2(n)
+$$
 
 where `n` is the number of measurement components.
 
@@ -249,3 +257,72 @@ $$P_{k|k} = P_{k|k-1} - K_k S_k K_k^T$$
 ---
 
 > **Note - Covariance Update Formula:** Since the matrix $H$ is never explicitly computed, the classical EKF covariance update equation $P = (I - KH)P$ cannot be used. The equivalent, stable formulation $P = P - K S K^T$ is utilized instead.
+
+---
+
+# Iterated Extended Kalman Filter (IEKF) - Equations Reference
+
+> **Note - Core Concept:** The IEKF is an EKF whose measurement update is repeated several times. The IEKF re-linearizes $h$ at the successively improved estimate $X_i$, which reduces the linearization error. It is equivalent to a Gauss-Newton minimization of the MAP cost (prior term + measurement term). The prior $\hat{X}_{k|k-1}, P_{k|k-1}$ stays fixed during all iterations.
+
+## 1. Models & Notation
+
+**IEKF Parameters:**
+* $\hat{X}_{k|k-1}, P_{k|k-1}$ : predicted state and covariance (from the prediction step, unchanged)
+* $X_i$ : linearization point (state) at iteration $i$ (current estimate), with $X_0 = \hat{X}_{k|k-1}$
+* $H_i = \dfrac{\partial h}{\partial X}\Big|_{X=X_i}$ : measurement Jacobian evaluated at $X_i$
+* $n_{iter}$ : number of iterations 
+
+---
+
+## 2. Iterative Update Loop
+For $i = 0, \dots, n_{iter}-1$:
+
+**Jacobian at the current linearization point:**
+$$H_i = \frac{\partial h}{\partial X}\Big|_{X=X_i}$$
+
+**Corrected Innovation** (consistent with the model linearized at $X_i$):
+$$\tilde{Y}_i = Z_{meas} - h(X_i) - H_i\,(\hat{X}_{k|k-1} - X_i)$$
+
+**Innovation Covariance:**
+$$S_i = H_i P_{k|k-1} H_i^T + R$$
+
+**Kalman Gain:**
+$$K_i = P_{k|k-1} H_i^T S_i^{-1}$$
+
+**New Linearization Point:**
+$$X_{i+1} = \hat{X}_{k|k-1} + K_i \tilde{Y}_i$$
+
+> **Note - First Iteration = EKF:** At $i=0$, $X_0 = \hat{X}_{k|k-1}$, so the last term vanishes: $\tilde{Y}_0 = Z_{meas} - h(\hat{X}_{k|k-1})$. This is the classical EKF innovation. With $n_{iter}=1$, the IEKF is exactly the EKF.
+
+> **Note - Why the extra term:** Each $X_{i+1}$ is computed from the **prior** $\hat{X}_{k|k-1}$, not from $X_i$. The term $H_i(\hat{X}_{k|k-1} - X_i)$ keeps the innovation consistent with this: it is the predicted measurement of the linearized model $h(X) \approx h(X_i) + H_i(X - X_i)$ evaluated at the prior. Using $Z - h(\hat{X}_{k|k-1})$ together with $H_i, S_i$ would mix the true non-linear $h$ at the prior with a model linearized elsewhere.
+
+**Stopping criterion (optional):** stop early if $\|X_{i+1} - X_i\| < \epsilon$, or if the MAP cost (Section 3) no longer decreases.
+
+---
+
+## 3. Gating (Two-Stage)
+The gate must test the measurement against the **prior**, with a statistic that still follows a $\chi^2$ law. Gating only on $Z - h(X_{final})$ is not valid: the state has already been pulled toward the measurement, so an outlier can be absorbed.
+
+**Stage 1 - Coarse gate at the predicted point (before iterating):**
+$$d_0^2 = \tilde{Y}_0^T S_0^{-1} \tilde{Y}_0 \quad \text{with } Y_0 = Z_{meas} - h(\hat{X}_{k|k-1}),\ S_0 = H_0 P_{k|k-1} H_0^T + R$$
+Reject if $d_0^2 > \chi^2_{M}(p_{coarse})$ (generous threshold, e.g. $p = 0.9999$). Removes gross outliers and avoids diverging iterations.
+
+**Stage 2 - Final gate at the converged point (after iterating):**
+$$d^2 = \tilde{Y}_{last}^T S_{last}^{-1} \tilde{Y}_{last}$$
+Equivalent to the MAP cost at $X^*$ (the converged estimate):
+$$d^2 = (X^* - \hat{X}_{k|k-1})^T P_{k|k-1}^{-1} (X^* - \hat{X}_{k|k-1}) + (Z_{meas} - h(X^*))^T R^{-1} (Z_{meas} - h(X^*))$$
+Reject if $d^2 > \chi^2_{M}(p_{fine})$ (tighter threshold, e.g. $p = 0.95$). On rejection, discard the update and keep $\hat{X}_{k|k-1}, P_{k|k-1}$.
+
+> **Note - Why the MAP cost cannot be fooled:** If an outlier drags $X^*$ toward it, the measurement term decreases but the prior term increases. The sum remains large for an inconsistent measurement.
+
+---
+
+## 4. Final Update
+With $X^* = X_{n_{iter}}$ and the matrices $H^*, S^*, K^*$ of the **last iteration**:
+
+$$\hat{X}_{k|k} = X^*$$
+$$P_{k|k} = (I - K^* H^*)\,P_{k|k-1}$$
+
+> **Note - Covariance Form:** For numerical robustness, use the Joseph form: $P_{k|k} = (I - K^* H^*) P_{k|k-1} (I - K^* H^*)^T + K^* R K^{*T}$
+
+---

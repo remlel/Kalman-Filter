@@ -97,9 +97,9 @@ if __name__ == "__main__":
     
     # ---| 1. "Switches" |--- #
     
-    DO_EVALUATION = False
+    DO_EVALUATION = True
     DO_VISUALIZATION = False
-    DO_BENCHMARK = True
+    DO_BENCHMARK = False
 
 
     # ---| 2. Setup |--- #

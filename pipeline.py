@@ -55,8 +55,8 @@ def run_single_scenario(scenario_data: np.ndarray, estimated_states: np.ndarray,
         X_init, P_init = get_initial_state(Z_init, config)
         
         tracker = RadarTracker(X_init, P_init, config)
-        estimated_states[k, :] = tracker.ekf.x.flatten()
-        covariance_matrices[k, :, :] = tracker.ekf.p
+        estimated_states[k, :] = tracker.kalmanfilter.x.flatten()
+        covariance_matrices[k, :, :] = tracker.kalmanfilter.p
         k += 1  # Moving to next measurement
         
         # ---| PHASE 2 : Tracking |--- #
@@ -65,8 +65,8 @@ def run_single_scenario(scenario_data: np.ndarray, estimated_states: np.ndarray,
             z_meas = scenario_data[k].reshape(-1, 1)
             
             track_alive = tracker.process_measurement(z_meas)
-            estimated_states[k, :] = tracker.ekf.x.flatten()
-            covariance_matrices[k, :, :] = tracker.ekf.p
+            estimated_states[k, :] = tracker.kalmanfilter.x.flatten()
+            covariance_matrices[k, :, :] = tracker.kalmanfilter.p
             k += 1
             
             if not track_alive:

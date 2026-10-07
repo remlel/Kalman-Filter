@@ -36,7 +36,7 @@ The Full Restart Heuristic is included as a reference for the configuration hand
 
 | Configuration | Track Availability | Position Error [m] | Velocity Error [m/s] | Mahalanobis Error |        NLL Error |
 | ------------- | -----------------: | -----------------: | -------------------: | ----------------: | ---------------: |
-| **UKF**       |         **90.89%** |    **1.79 / 5.17** |          2.63 / 8.62 | **12.48 / 48.44** | **9.81 / 27.95** |
+| **UKF**       |         **90.89%** |    **1.79 / 5.17** |      **2.63 / 8.62** | **12.48 / 48.44** | **9.81 / 27.95** |
 | Standard EKF  |             90.84% |        1.81 / 5.20 |          2.63 / 8.59 |     12.79 / 49.96 |     9.94 / 28.55 |
 
 The UKF and standard EKF exhibit very similar overall tracking performance in this configuration.
@@ -53,7 +53,7 @@ However, the differences remain relatively small. These results therefore sugges
 
 | Configuration | Track Availability | Position Error [m] | Velocity Error [m/s] | Mahalanobis Error |         NLL Error |
 | ------------- | -----------------: | -----------------: | -------------------: | ----------------: | ----------------: |
-| **UKF**       |         **91.73%** |    **1.82 / 5.24** |          2.64 / 8.66 | **13.36 / 49.10** | **10.24 / 28.29** |
+| **UKF**       |         **91.73%** |    **1.82 / 5.24** |      **2.64 / 8.66** | **13.36 / 49.10** | **10.24 / 28.29** |
 | Standard EKF  |             91.73% |        1.84 / 5.30 |          2.64 / 8.62 |     13.81 / 51.06 |     10.45 / 29.21 |
 
 With partial updates enabled, both filters obtain exactly the same track availability of 91.73%.
