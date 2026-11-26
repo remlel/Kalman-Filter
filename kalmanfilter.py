@@ -34,6 +34,8 @@ class KalmanFilter:
             self.updater = UKF(config)
         elif config.update_strategy.lower() == "ukf_heuristic_reset":
             self.updater = UKF_HeuristicReset(config)
+        elif config.update_strategy.lower() == "iekf":
+            self.updater = IEKF(config)
         else:
             raise ValueError(f"Unknown Strategy: {config.update_strategy}")
 

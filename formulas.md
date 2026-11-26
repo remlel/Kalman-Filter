@@ -15,10 +15,14 @@
 Advances the state and covariance matrices to the current time step.
 
 **State Prediction:**
-$$ \hat{X}_{k|k-1} = F \hat{X}_{k-1|k-1} $$
+$$
+\hat{X}_{k|k-1} = F \hat{X}_{k-1|k-1}
+$$
 
 **Covariance Prediction:**
-$$ P_{k|k-1} = F P_{k-1|k-1} F^T + Q $$
+$$
+P_{k|k-1} = F P_{k-1|k-1} F^T + Q 
+$$
 
 ---
 
@@ -26,19 +30,34 @@ $$ P_{k|k-1} = F P_{k-1|k-1} F^T + Q $$
 Corrects the prediction using the new radar measurement.
 
 **Innovation (Measurement Residual):**
-$$ Y_k = Z_k - h(\hat{X}_{k|k-1}) $$
+
+$$ 
+Y_k = Z_k - h(\hat{X}_{k|k-1}) 
+$$
 
 **Innovation Covariance:**
-$$ S_k = H_k P_{k|k-1} H_k^T + R $$
+
+$$ 
+S_k = H_k P_{k|k-1} H_k^T + R 
+$$
 
 **Kalman Gain:**
-$$ K_k = P_{k|k-1} H_k^T S_k^{-1} $$
+
+$$ 
+K_k = P_{k|k-1} H_k^T S_k^{-1} 
+$$
 
 **State Update:**
-$$ \hat{X}_{k|k} = \hat{X}_{k|k-1} + K_k Y_k $$
+
+$$ 
+\hat{X}_{k|k} = \hat{X}_{k|k-1} + K_k Y_k 
+$$
 
 **Covariance Update:**
-$$ P_{k|k} = (I - K_k H_k) P_{k|k-1} $$
+
+$$ 
+P_{k|k} = (I - K_k H_k) P_{k|k-1} 
+$$
 
 ---
 
@@ -164,17 +183,38 @@ Otherwise, the innovation is considered too unlikely under the assumed Gaussian 
 Transforms the measurement to Cartesian space to perform a purely linear Kalman update.
 
 **Converted Measurement & Covariance:**
-$$ Z_{cart} = \text{Sphe2Cart}(r, \theta, \phi) $$
-$$ R_{cart} = J_{s2c} R_{pos} J_{s2c}^T $$
+
+$$ 
+Z_{cart} = \text{Sphe2Cart}(r, \theta, \phi) 
+$$
+
+$$ 
+R_{cart} = J_{s2c} R_{pos} J_{s2c}^T 
+$$
 
 **Linear Innovation & Gain:**
-$$ Y_{cart} = Z_{cart} - H_{lin} \hat{X}_{k|k-1} $$
-$$ S_{cart} = H_{lin} P_{k|k-1} H_{lin}^T + R_{cart} $$
-$$ K_{cart} = P_{k|k-1} H_{lin}^T S_{cart}^{-1} $$
+
+$$ 
+Y_{cart} = Z_{cart} - H_{lin} \hat{X}_{k|k-1} 
+$$
+
+$$ 
+S_{cart} = H_{lin} P_{k|k-1} H_{lin}^T + R_{cart} 
+$$
+
+$$ 
+K_{cart} = P_{k|k-1} H_{lin}^T S_{cart}^{-1} 
+$$
 
 **Intermediate State & Covariance Update:**
-$$ \hat{X}_{int} = \hat{X}_{k|k-1} + K_{cart} Y_{cart} $$
-$$ P_{int} = (I - K_{cart} H_{lin}) P_{k|k-1} $$
+
+$$ 
+\hat{X}_{int} = \hat{X}_{k|k-1} + K_{cart} Y_{cart} 
+$$
+
+$$ 
+P_{int} = (I - K_{cart} H_{lin}) P_{k|k-1} 
+$$
 
 > **Note - Velocity Correction:** Although $H_{lin}$ zeroes out the velocity components of the measurement, the velocity state is still corrected during this stage thanks to the position-velocity cross-correlations implicitly stored in $P_{k|k-1}$.
 
@@ -184,16 +224,33 @@ $$ P_{int} = (I - K_{cart} H_{lin}) P_{k|k-1} $$
 Updates the filter using the radial velocity measurement. Crucially, the non-linear Jacobian is evaluated around the newly corrected intermediate state $\hat{X}_{int}$.
 
 **Non-Linear Innovation (Doppler only):**
-$$ Y_{vel} = v_{rad} - h_{vrad}(\hat{X}_{int}) $$
+
+$$ 
+Y_{vel} = v_{rad} - h_{vrad}(\hat{X}_{int}) 
+$$
 
 **Jacobian & Innovation Covariance:**
-$$ H_{vrad} = \left. \frac{\partial h_{vrad}}{\partial X} \right|_{X = \hat{X}_{int}} \quad \text{(Size: 1x6)} $$
-$$ S_{vel} = H_{vrad} P_{int} H_{vrad}^T + R_{vrad} $$
+
+$$ 
+H_{vrad} = \left. \frac{\partial h_{vrad}}{\partial X} \right|_{X = \hat{X}_{int}} \quad \text{(Size: 1x6)} 
+$$
+
+$$ 
+S_{vel} = H_{vrad} P_{int} H_{vrad}^T + R_{vrad} 
+$$
 
 **Final State & Covariance Update:**
-$$ K_{vel} = P_{int} H_{vrad}^T S_{vel}^{-1} $$
-$$ \hat{X}_{k|k} = \hat{X}_{int} + K_{vel} Y_{vel} $$
-$$ P_{k|k} = (I - K_{vel} H_{vrad}) P_{int} $$
+$$ 
+K_{vel} = P_{int} H_{vrad}^T S_{vel}^{-1} 
+$$
+
+$$ 
+\hat{X}_{k|k} = \hat{X}_{int} + K_{vel} Y_{vel} 
+$$
+
+$$ 
+P_{k|k} = (I - K_{vel} H_{vrad}) P_{int} 
+$$
 
 > **Note - Partial Measurements Constraint:** The Spherical-to-Cartesian conversion inherently requires angles (Azimuth and Elevation). If the incoming measurement is partial (e.g., Range/Doppler only), the CMKF architecture cannot be applied. The pipeline must dynamically fall back to the Standard EKF update for these specific measurements.
 
@@ -212,16 +269,35 @@ The state space of dimension $N$ is represented by $2N+1$ deterministically chos
 * $\gamma = \sqrt{N+\lambda}$: Covariance multiplier
 
 **Weights Formulation:**
-$$W_0^{(m)} = \frac{\lambda}{N+\lambda} \quad \text{(Mean weight for the central point)}$$
-$$W_0^{(c)} = \frac{\lambda}{N+\lambda} + (1 - \alpha^2 + \beta) \quad \text{(Covariance weight for the central point)}$$
-$$W_i^{(m)} = W_i^{(c)} = \frac{1}{2(N+\lambda)} \quad \text{for } i = 1, \dots, 2N \quad \text{(Weights for the peripheral points)}$$
+
+$$
+W_0^{(m)} = \frac{\lambda}{N+\lambda} \quad \text{(Mean weight for the central point)}
+$$
+
+$$
+W_0^{(c)} = \frac{\lambda}{N+\lambda} + (1 - \alpha^2 + \beta) \quad \text{(Covariance weight for the central point)}
+$$
+
+$$
+W_i^{(m)} = W_i^{(c)} = \frac{1}{2(N+\lambda)} \quad \text{for } i = 1, \dots, 2N \quad \text{(Weights for the peripheral points)}
+$$
 
 **Sigma Points Creation ($\mathcal{X}_i$):**
 
 A matrix $L$ is derived from the Cholesky decomposition of the predicted covariance: $L = \text{cholesky}(P_{k|k-1})$ with $L L^T = P_{k|k-1}$
-$$\mathcal{X}_0 = \hat{X}_{k|k-1}$$
-$$\mathcal{X}_i = \hat{X}_{k|k-1} + \gamma L_i \quad \text{for } i = 1, \dots, N$$
-$$\mathcal{X}_{i+N} = \hat{X}_{k|k-1} - \gamma L_i \quad \text{for } i = 1, \dots, N$$
+
+$$
+\mathcal{X}_0 = \hat{X}_{k|k-1}
+$$
+
+$$
+\mathcal{X}_i = \hat{X}_{k|k-1} + \gamma L_i \quad \text{for } i = 1, \dots, N
+$$
+
+$$
+\mathcal{X}_{i+N} = \hat{X}_{k|k-1} - \gamma L_i \quad \text{for } i = 1, \dots, N
+$$
+
 *(Where $L_i$ is the $i$-th column of the matrix $L$)*
 
 ---
@@ -230,10 +306,16 @@ $$\mathcal{X}_{i+N} = \hat{X}_{k|k-1} - \gamma L_i \quad \text{for } i = 1, \dot
 Each Sigma Point is projected through the non-linear measurement function $h(X)$.
 
 **Projected Sigma Points ($\mathcal{Z}_i$):**
-$$\mathcal{Z}_i = h(\mathcal{X}_i) \quad \text{for } i = 0, \dots, 2N$$
+
+$$
+\mathcal{Z}_i = h(\mathcal{X}_i) \quad \text{for } i = 0, \dots, 2N
+$$
 
 **Predicted Measurement Weighted Mean:**
-$$\hat{Z}_{k} = \sum_{i=0}^{2N} W_i^{(m)} \mathcal{Z}_i$$
+
+$$
+\hat{Z}_{k} = \sum_{i=0}^{2N} W_i^{(m)} \mathcal{Z}_i
+$$
 
 ---
 
@@ -241,18 +323,36 @@ $$\hat{Z}_{k} = \sum_{i=0}^{2N} W_i^{(m)} \mathcal{Z}_i$$
 Replaces the standard $H P H^T$ and $P H^T$ matrices with cross-correlations of the Sigma Points.
 
 **Measurement Innovation:**
-$$Y_k = Z_{meas} - \hat{Z}_{k}$$
+
+$$
+Y_k = Z_{meas} - \hat{Z}_{k}
+$$
 
 **Innovation Covariance ($S_k$):**
-$$S_k = \sum_{i=0}^{2N} W_i^{(c)} (\mathcal{Z}_i - \hat{Z}_{k})(\mathcal{Z}_i - \hat{Z}_{k})^T + R$$
+
+$$
+S_k = \sum_{i=0}^{2N} W_i^{(c)} (\mathcal{Z}_i - \hat{Z}_{k})(\mathcal{Z}_i - \hat{Z}_{k})^T + R
+$$
 
 **State-Measurement Cross-Covariance ($P_{xz}$):**
-$$P_{xz} = \sum_{i=0}^{2N} W_i^{(c)} (\mathcal{X}_i - \hat{X}_{k|k-1})(\mathcal{Z}_i - \hat{Z}_{k})^T$$
+
+$$
+P_{xz} = \sum_{i=0}^{2N} W_i^{(c)} (\mathcal{X}_i - \hat{X}_{k|k-1})(\mathcal{Z}_i - \hat{Z}_{k})^T
+$$
 
 **Kalman Gain & Final Update:**
-$$K_k = P_{xz} S_k^{-1}$$
-$$\hat{X}_{k|k} = \hat{X}_{k|k-1} + K_k Y_k$$
-$$P_{k|k} = P_{k|k-1} - K_k S_k K_k^T$$
+
+$$
+K_k = P_{xz} S_k^{-1}
+$$
+
+$$
+\hat{X}_{k|k} = \hat{X}_{k|k-1} + K_k Y_k
+$$
+
+$$
+P_{k|k} = P_{k|k-1} - K_k S_k K_k^T
+$$
 
 ---
 
@@ -262,7 +362,33 @@ $$P_{k|k} = P_{k|k-1} - K_k S_k K_k^T$$
 
 # Iterated Extended Kalman Filter (IEKF) - Equations Reference
 
-> **Note - Core Concept:** The IEKF is an EKF whose measurement update is repeated several times. The IEKF re-linearizes $h$ at the successively improved estimate $X_i$, which reduces the linearization error. It is equivalent to a Gauss-Newton minimization of the MAP cost (prior term + measurement term). The prior $\hat{X}_{k|k-1}, P_{k|k-1}$ stays fixed during all iterations.
+> **Note - Core Concept:** The IEKF is an EKF whose measurement update is repeated several times. It re-linearizes $h$ at the successively improved estimate $X_i$, which reduces the linearization error. Each iteration is a Gauss-Newton step on the MAP cost (Section 0). The prior $\hat{X}_{k|k-1}, P_{k|k-1}$ stays fixed during all iterations.
+
+## 0. MAP Framework (Maximum A Posteriori)
+The MAP estimate is the state that maximizes the posterior density $p(X \mid Z_{meas})$, i.e. the most probable state given the prior (prediction) and the measurement.
+
+**Gaussian assumptions:**
+* Prior: $X \sim \mathcal{N}(\hat{X}_{k|k-1}, P_{k|k-1})$
+* Measurement: $Z_{meas} = h(X) + v, \quad v \sim \mathcal{N}(0, R)$
+
+**Bayes' rule:** $p(X \mid Z_{meas}) \propto p(Z_{meas} \mid X)\, p(X)$
+
+Taking the negative logarithm, the posterior maximization becomes a minimization of the cost $J$ (up to an additive constant):
+
+$$
+J(X) = \frac{1}{2}(X - \hat{X}_{k|k-1})^T P_{k|k-1}^{-1} (X - \hat{X}_{k|k-1}) + \frac{1}{2}(Z_{meas} - h(X))^T R^{-1} (Z_{meas} - h(X))
+$$
+
+$$
+\hat{X}_{MAP} = \arg\min_X J(X)
+$$
+
+* **Prior term:** penalizes the distance to the prediction, weighted by $P_{k|k-1}^{-1}$.
+* **Measurement term:** penalizes the measurement residual, weighted by $R^{-1}$.
+
+**Link with the filters:**
+* If $h$ is linear, $J$ is quadratic and the Kalman update gives $\hat{X}_{MAP}$ exactly.
+* If $h$ is non-linear, $J$ has no closed-form minimizer. The EKF approximates it with a single linearization at the prior. The IEKF minimizes it iteratively: linearizing $h$ at $X_i$ turns $J$ into a quadratic $\tilde{J}_i$, whose minimizer is $X_{i+1}$ (a Gauss-Newton step).
 
 ## 1. Models & Notation
 
@@ -278,19 +404,34 @@ $$P_{k|k} = P_{k|k-1} - K_k S_k K_k^T$$
 For $i = 0, \dots, n_{iter}-1$:
 
 **Jacobian at the current linearization point:**
-$$H_i = \frac{\partial h}{\partial X}\Big|_{X=X_i}$$
+
+$$
+H_i = \frac{\partial h}{\partial X}\Big|_{X=X_i}
+$$
 
 **Corrected Innovation** (consistent with the model linearized at $X_i$):
-$$\tilde{Y}_i = Z_{meas} - h(X_i) - H_i\,(\hat{X}_{k|k-1} - X_i)$$
+
+$$
+\tilde{Y}_i = Z_{meas} - (h(X_i) + H_i\,(\hat{X}_{k|k-1} - X_i))
+$$
 
 **Innovation Covariance:**
-$$S_i = H_i P_{k|k-1} H_i^T + R$$
+
+$$
+S_i = H_i P_{k|k-1} H_i^T + R
+$$
 
 **Kalman Gain:**
-$$K_i = P_{k|k-1} H_i^T S_i^{-1}$$
+
+$$
+K_i = P_{k|k-1} H_i^T S_i^{-1}
+$$
 
 **New Linearization Point:**
-$$X_{i+1} = \hat{X}_{k|k-1} + K_i \tilde{Y}_i$$
+
+$$
+X_{i+1} = \hat{X}_{k|k-1} + K_i \tilde{Y}_i
+$$
 
 > **Note - First Iteration = EKF:** At $i=0$, $X_0 = \hat{X}_{k|k-1}$, so the last term vanishes: $\tilde{Y}_0 = Z_{meas} - h(\hat{X}_{k|k-1})$. This is the classical EKF innovation. With $n_{iter}=1$, the IEKF is exactly the EKF.
 
@@ -304,13 +445,25 @@ $$X_{i+1} = \hat{X}_{k|k-1} + K_i \tilde{Y}_i$$
 The gate must test the measurement against the **prior**, with a statistic that still follows a $\chi^2$ law. Gating only on $Z - h(X_{final})$ is not valid: the state has already been pulled toward the measurement, so an outlier can be absorbed.
 
 **Stage 1 - Coarse gate at the predicted point (before iterating):**
-$$d_0^2 = \tilde{Y}_0^T S_0^{-1} \tilde{Y}_0 \quad \text{with } Y_0 = Z_{meas} - h(\hat{X}_{k|k-1}),\ S_0 = H_0 P_{k|k-1} H_0^T + R$$
+
+$$
+d_0^2 = \tilde{Y}_0^T S_0^{-1} \tilde{Y}_0 \quad \text{with } Y_0 = Z_{meas} - h(\hat{X}_{k|k-1}),\ S_0 = H_0 P_{k|k-1} H_0^T + R
+$$
+
 Reject if $d_0^2 > \chi^2_{M}(p_{coarse})$ (generous threshold, e.g. $p = 0.9999$). Removes gross outliers and avoids diverging iterations.
 
 **Stage 2 - Final gate at the converged point (after iterating):**
-$$d^2 = \tilde{Y}_{last}^T S_{last}^{-1} \tilde{Y}_{last}$$
+
+$$
+d^2 = \tilde{Y}_{last}^T S_{last}^{-1} \tilde{Y}_{last}
+$$
+
 Equivalent to the MAP cost at $X^*$ (the converged estimate):
-$$d^2 = (X^* - \hat{X}_{k|k-1})^T P_{k|k-1}^{-1} (X^* - \hat{X}_{k|k-1}) + (Z_{meas} - h(X^*))^T R^{-1} (Z_{meas} - h(X^*))$$
+
+$$
+d^2 = (X^* - \hat{X}_{k|k-1})^T P_{k|k-1}^{-1} (X^* - \hat{X}_{k|k-1}) + (Z_{meas} - h(X^*))^T R^{-1} (Z_{meas} - h(X^*))
+$$
+
 Reject if $d^2 > \chi^2_{M}(p_{fine})$ (tighter threshold, e.g. $p = 0.95$). On rejection, discard the update and keep $\hat{X}_{k|k-1}, P_{k|k-1}$.
 
 > **Note - Why the MAP cost cannot be fooled:** If an outlier drags $X^*$ toward it, the measurement term decreases but the prior term increases. The sum remains large for an inconsistent measurement.
@@ -320,8 +473,13 @@ Reject if $d^2 > \chi^2_{M}(p_{fine})$ (tighter threshold, e.g. $p = 0.95$). On 
 ## 4. Final Update
 With $X^* = X_{n_{iter}}$ and the matrices $H^*, S^*, K^*$ of the **last iteration**:
 
-$$\hat{X}_{k|k} = X^*$$
-$$P_{k|k} = (I - K^* H^*)\,P_{k|k-1}$$
+$$
+\hat{X}_{k|k} = X^*
+$$
+
+$$
+P_{k|k} = (I - K^* H^*)\,P_{k|k-1}
+$$
 
 > **Note - Covariance Form:** For numerical robustness, use the Joseph form: $P_{k|k} = (I - K^* H^*) P_{k|k-1} (I - K^* H^*)^T + K^* R K^{*T}$
 

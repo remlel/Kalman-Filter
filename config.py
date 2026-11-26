@@ -11,7 +11,7 @@ KHI2_THRESHOLDS: dict[str, dict[int, float]] = {
     "95":  {1: 3.84,  2: 5.99,  3: 7.81,  4: 9.49},
     "999": {1: 10.83, 2: 13.82, 3: 16.27, 4: 18.47},
 }
-KhiLevel = Literal["80", "95", "999"]
+KhiLevel = Literal["70", "80", "95", "999"]
 
 
 @dataclass
@@ -29,18 +29,29 @@ class TrackerConfig:
     allow_partial_update : bool = True
     # Forcing a degraded initialization (evaluate partial initialization performance)
     force_degraded_init: bool = True
-    # Startegy for updates : "ekf" / "ekf_heuristic_reset" / "ekf_hybrid_reset" / "cmkf" / "ukf" / "ukf_heuristic_reset"
-    update_strategy: str = "cmkf"
+
+    # Startegy for updates : "ekf" / "ekf_heuristic_reset" / "ekf_hybrid_reset" / "cmkf" / "ukf" / "ukf_heuristic_reset" / "iekf"
+    update_strategy: str = "iekf"
+
     # Restart threshold for "ekf_heuristic_reset" / "hybrid_heuristic_reset" / "ukf_heuristic_reset"
-    reset_threshold = 1.2
+    reset_threshold: float = 1.2
+    # IEKF maximum number of iterations
+    num_iteration: float = 3
+    # IEKF target point update step
+    eps = 1e-2
+
     # Transition Model : "CV_CQ" / "CV_AQ"
-    transition_model = "CV_AQ"
-    # Thresholds for accepting a measurement as consistent with the model (i.e. not an outlier / false alarm)
-    gating_level: KhiLevel = "95"
-    # Maneuver thresholds for adaptive Q transition model
-    maneuver_level: KhiLevel = "70"
+    transition_model: str = "CV_CQ"
     # EMA coefficient for adaptative Q
     K_ema: float = 1
+ 
+    # Nominal thresholds for accepting a measurement as consistent with the model (i.e. not an outlier / false alarm)
+    nominal_gating_level: KhiLevel = "95"
+    # Entry thresholds for IEKF update startegy
+    gating_entry_iekf: KhiLevel = "999"
+    # Maneuver thresholds for adaptive Q transition model
+    maneuver_level: KhiLevel = "70"
+    
     # Number of generated points for Monte Carlo simulation
     N : int  = 1000
     # Maximal number of missed detections before killing track
@@ -70,7 +81,12 @@ class TrackerConfig:
      
     @property
     def gating_thresholds(self) -> dict[int, float]:
-        return KHI2_THRESHOLDS[self.gating_level]
+        """Nominal gate (common to all filters, used for benchmarks)."""
+        return KHI2_THRESHOLDS[self.nominal_gating_level]
+
+    @property
+    def iekf_entry_thresholds(self) -> dict[int, float]:
+        return KHI2_THRESHOLDS[self.gating_entry_iekf]
 
     @property
     def maneuver_thresholds(self) -> dict[int, float]:

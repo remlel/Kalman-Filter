@@ -1,8 +1,8 @@
-# Benchmark 3 — Centered Measured Kalman Filter
+# Benchmark 3 — Converted Measurement Kalman Filter
 
 ## 1. Objective
 
-The objective of this benchmark is to evaluate the performance of the Centered Measured Kalman Filter (CMKF).
+The objective of this benchmark is to evaluate the performance of the Converted Measurement Kalman Filter (CMKF).
 
 The previous benchmarks showed that the standard EKF can handle partial updates relatively well, while partial initialization can lead to degraded tracking performance. A heuristic reset strategy was previously introduced, with a reset threshold of 1.2, and was identified as the most effective overall configuration for handling partial initialization while maintaining the standard EKF's performance on full measurements.
 
