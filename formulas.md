@@ -15,11 +15,13 @@
 Advances the state and covariance matrices to the current time step.
 
 **State Prediction:**
+
 $$
 \hat{X}_{k|k-1} = F \hat{X}_{k-1|k-1}
 $$
 
 **Covariance Prediction:**
+
 $$
 P_{k|k-1} = F P_{k-1|k-1} F^T + Q 
 $$
@@ -240,6 +242,7 @@ S_{vel} = H_{vrad} P_{int} H_{vrad}^T + R_{vrad}
 $$
 
 **Final State & Covariance Update:**
+
 $$ 
 K_{vel} = P_{int} H_{vrad}^T S_{vel}^{-1} 
 $$
@@ -258,7 +261,7 @@ $$
 
 # Unscented Kalman Filter (UKF) - Equations Reference
 
-> **Note - Core Concept:** The UKF entirely discards Jacobians and linearization. It uses the Unscented Transform (UT) to deterministically sample the probability distribution (Sigma Points) and pass them through the true non-linear measurement function. This directly overcomes Jensen's inequality ($E[h(X)] \neq h(E[X])$) and accurately captures the posterior mean and covariance to the 3rd order.
+> **Note - Core Concept:** The UKF entirely discards Jacobians and linearization. It uses the Unscented Transform (UT) to deterministically sample the probability distribution (Sigma Points) and pass them through the true non-linear measurement function. This directly overcomes Jensen's inequality $E[h(X)] \neq h(E[X])$, and accurately captures the posterior mean and covariance to the 3rd order.
 
 ## 1. UT Parameters & Sigma Points Generation
 The state space of dimension $N$ is represented by $2N+1$ deterministically chosen Sigma Points.
@@ -298,7 +301,7 @@ $$
 \mathcal{X}_{i+N} = \hat{X}_{k|k-1} - \gamma L_i \quad \text{for } i = 1, \dots, N
 $$
 
-*(Where $L_i$ is the $i$-th column of the matrix $L$)*
+*(Where* $L_i$ *is the $i$-th column of the matrix* $L$)
 
 ---
 
@@ -362,16 +365,29 @@ $$
 
 # Iterated Extended Kalman Filter (IEKF) - Equations Reference
 
-> **Note - Core Concept:** The IEKF is an EKF whose measurement update is repeated several times. It re-linearizes $h$ at the successively improved estimate $X_i$, which reduces the linearization error. Each iteration is a Gauss-Newton step on the MAP cost (Section 0). The prior $\hat{X}_{k|k-1}, P_{k|k-1}$ stays fixed during all iterations.
+> **Note - Core Concept:** The IEKF is an EKF whose measurement update is repeated several times. It re-linearizes $h$ at the successively improved estimate $X_i$, which reduces the linearization error. Each iteration is a Gauss-Newton step on the MAP cost (Section 0). The prior $\hat{X}_{k|k-1}$, $P_{k|k-1}$ stays fixed during all iterations.
 
 ## 0. MAP Framework (Maximum A Posteriori)
 The MAP estimate is the state that maximizes the posterior density $p(X \mid Z_{meas})$, i.e. the most probable state given the prior (prediction) and the measurement.
 
 **Gaussian assumptions:**
-* Prior: $X \sim \mathcal{N}(\hat{X}_{k|k-1}, P_{k|k-1})$
-* Measurement: $Z_{meas} = h(X) + v, \quad v \sim \mathcal{N}(0, R)$
+* Prior :
 
-**Bayes' rule:** $p(X \mid Z_{meas}) \propto p(Z_{meas} \mid X)\, p(X)$
+$$
+X \sim \mathcal{N}\left(\hat{X}_{k|k-1},\, P_{k|k-1}\right)
+$$
+
+* Measurement: 
+
+$$
+Z_{meas} = h(X) + v, \quad v \sim \mathcal{N}(0, R)
+$$
+
+**Bayes' rule:** 
+
+$$
+p(X \mid Z_{meas}) \propto p(Z_{meas} \mid X)\, p(X)
+$$
 
 Taking the negative logarithm, the posterior maximization becomes a minimization of the cost $J$ (up to an additive constant):
 
@@ -393,7 +409,7 @@ $$
 ## 1. Models & Notation
 
 **IEKF Parameters:**
-* $\hat{X}_{k|k-1}, P_{k|k-1}$ : predicted state and covariance (from the prediction step, unchanged)
+* $\hat{X}_{k|k-1}$, $P_{k|k-1}$ : predicted state and covariance (from the prediction step, unchanged)
 * $X_i$ : linearization point (state) at iteration $i$ (current estimate), with $X_0 = \hat{X}_{k|k-1}$
 * $H_i = \dfrac{\partial h}{\partial X}\Big|_{X=X_i}$ : measurement Jacobian evaluated at $X_i$
 * $n_{iter}$ : number of iterations 
@@ -461,7 +477,7 @@ $$
 Equivalent to the MAP cost at $X^*$ (the converged estimate):
 
 $$
-d^2 = (X^* - \hat{X}_{k|k-1})^T P_{k|k-1}^{-1} (X^* - \hat{X}_{k|k-1}) + (Z_{meas} - h(X^*))^T R^{-1} (Z_{meas} - h(X^*))
+d^2 = (X^{\ast} - \hat{X}_{k|k-1})^{\top} P_{k|k-1}^{-1} (X^{\ast} - \hat{X}_{k|k-1}) + (Z_{\mathrm{meas}} - h(X^{\ast}))^{\top} R^{-1} (Z_{\mathrm{meas}} - h(X^{\ast}))
 $$
 
 Reject if $d^2 > \chi^2_{M}(p_{fine})$ (tighter threshold, e.g. $p = 0.95$). On rejection, discard the update and keep $\hat{X}_{k|k-1}, P_{k|k-1}$.
