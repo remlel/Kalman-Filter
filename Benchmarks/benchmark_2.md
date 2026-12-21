@@ -25,9 +25,9 @@ The following configurations from Benchmark 1 are used as references:
 
 | Configuration | Track Availability | Position Error [m] | Velocity Error [m/s] | Mahalanobis Error | NLL Error |
 |---|---:|---:|---:|---:|---:|
-| Standard — Full Measurements | 90.84% | 1.81 / 5.20 | 2.63 / 8.59 | 12.79 / 49.96 | 9.94 / 28.55 |
-| Standard — Partial Updates | 91.73% | 1.84 / 5.30 | 2.64 / 8.62 | 13.81 / 51.06 | 10.45 / 29.21 |
-| Standard — Partial Init. + Partial Updates | 90.65% | 2.08 / 5.84 | 2.82 / 9.08 | 23.47 / 54.85 | 15.40 / 31.68 |
+| Standard — Full Measurements | 92.98% | 1.70 / 4.96 | 2.55 / 8.46 | 9.09 / 34.65 | 8.81 / 21.99 |
+| Standard — Partial Updates | 93.88% | 1.72 / 5.00 | 2.56 / 8.50 | 9.98 / 34.85 | 9.25 / 22.14 |
+| Standard — Partial Init. + Partial Updates | 92.67% | 1.92 / 5.41 | 2.72 / 8.95 | 12.67 / 38.53 | 10.70 / 24.39 |
 
 ---
 
@@ -41,15 +41,15 @@ The Full Restart strategy was evaluated using several restart thresholds.
 
 | Restart Threshold | Track Availability | Position Error [m] | Velocity Error [m/s] | Mahalanobis Error | NLL Error |
 |---|---:|---:|---:|---:|---:|
-| **1.2** | **92.20%** | **1.96 / 5.50** | **2.68 / 8.78** | 15.20 / 51.10 | 11.22 / 29.25 |
-| **0.99** | 96.75% | 2.11 / 5.91 | 3.82 / 11.97 | 8.00 / 23.18 | 12.29 / 17.89 |
-| **0.9** | 98.34% | 2.82 / 8.46 | 4.36 / 12.60 | 4.39 / 7.59 | 13.30 / 15.76 |
+| **1.2** | **94.33%** | **1.84 / 5.22** | **2.59 / 8.65** | 11.36 / 35.02 | 10.01 / 22.32 |
+| **0.99** | 97.59% | 2.16 / 5.87 | 3.92 / 12.13 | 6.29 / 15.30 | 12.26 / 16.17 |
+| **0.9** | 98.39% | 2.82 / 8.44 | 4.38 / 12.66 | 4.24 / 7.24 | 13.31 / 15.65 |
 
 The results clearly demonstrate the trade-off introduced by the restart threshold.
 
-With a threshold of **1.2**, the Full Restart significantly improves the global tracking performance compared with the standard Partial Init. + Partial Updates configuration. Track availability increases from **90.65% to 92.20%**, while both position and velocity errors are reduced.
+With a threshold of **1.2**, the Full Restart significantly improves the global tracking performance compared with the standard Partial Init. + Partial Updates configuration. Track availability increases from **92.67% to 94.33%**, while both position and velocity errors are reduced.
 
-More aggressive restart thresholds further increase availability. At **0.99**, availability reaches **96.75%**, while at **0.9** it reaches **98.34%**, close to the proportion of measurements containing usable information in the dataset.
+More aggressive restart thresholds further increase availability. At **0.99**, availability reaches **97.59%**, while at **0.9** it reaches **98.39%**, close to the proportion of measurements containing usable information in the dataset.
 
 However, this increased availability comes at the cost of progressively degraded position and velocity accuracy. The very low Mahalanobis errors obtained with the most aggressive thresholds should therefore not be interpreted as evidence of better overall tracking performance. The filter increasingly relies on measurement-driven resets and loses the temporal information provided by the EKF.
 
@@ -57,7 +57,7 @@ The threshold of **1.2** therefore appears to provide the most promising operati
 
 Moreover, the availability gain achieved by exploiting partial initializations is **0.64 percentage points**, providing a useful quantitative reference for comparing the ability of other filtering approaches to exploit partial initialization, since, by its nature, this filter achieves the maximum possible availability gain from partial initialization. More precisely, this gain is measured between the Full Restart configuration without partial measurements and the Full Restart configuration exploiting partial initialization only.
 
-The gain from partial update is the same as for the standard EKF (**0.89 percentage points**), since the 1.2 threshold is only reached for partial initialisation.
+The gain from partial update is the same as for the standard EKF (**0.90 percentage points**), since the 1.2 threshold is only reached for partial initialisation.
 
 > **Note:** The restart threshold does not affect the results continuously. Since the decision depends on the discrete values encountered by the restart criterion, multiple threshold values can lead to exactly the same behavior. For example, thresholds of **1.1** and **1.2** produce identical results in the current evaluation.
 
@@ -71,9 +71,9 @@ A representative configuration with a threshold of 1.0 is shown below.
 
 | Restart Strategy | Track Availability | Position Error [m] | Velocity Error [m/s] | Mahalanobis Error | NLL Error |
 |---|---:|---:|---:|---:|---:|
-| **Hybrid Restart — threshold 1.0** | 92.15% | 2.16 / 6.13 | 3.48 / 10.89 | 16.05 / 44.59 | 14.42 / 26.54 |
+| **Hybrid Restart — threshold 1.0** | 94.50% | 2.05 / 5.86 | 3.46 / 10.57 | 12.78 / 32.40 | 13.27 / 21.80 |
 
-The Hybrid Restart does not provide a satisfactory trade-off. Similar behavior is observed for the other tested thresholds, with no configuration approaching the performance of the Full Restart.
+The Hybrid Restart does not provide a satisfactory trade-off: its slight availability gain over the Full Restart (94.50% versus 94.33%) comes with a strong degradation of the velocity error and NLL. Similar behavior is observed for the other tested thresholds: lower thresholds further degrade the estimation accuracy, while higher thresholds (e.g. 1.5) make the Hybrid Restart almost equivalent to the Full Restart, without providing any clear improvement.
 
 This behavior is consistent with the role of the restart mechanism. A restart is triggered when the predicted state is considered unreliable. In such a situation, preserving the predicted velocity may retain an inaccurate representation of the target dynamics. Combining a newly measured position with an unreliable historical velocity can therefore lead to an inconsistent state.
 
@@ -89,12 +89,12 @@ The most promising configuration, **Restart — Partial Init. + Partial Updates 
 
 | Configuration | Position Error [m] | Velocity Error [m/s] | Mahalanobis Error | NLL |
 |---|---:|---:|---:|---:|
-| **Standard — Full Measurements** | 1.81 / 5.20 | 2.61 / 8.52 | 12.78 / 49.99 | 9.93 / 28.53 |
-| **Restart — Partial Init. + Partial Updates** | 1.82 / 5.24 | 2.62 / 8.52 | 12.92 / 50.73 | 9.99 / 28.95 |
+| **Standard — Full Measurements** | 1.70 / 4.96 | 2.54 / 8.41 | 9.09 / 34.69 | 8.80 / 21.99 |
+| **Restart — Partial Init. + Partial Updates** | 1.70 / 4.96 | 2.54 / 8.41 | 9.09 / 34.74 | 8.80 / 22.01 |
 
 The Restart configuration achieves **virtually identical estimation performance** to the standard EKF using only complete measurements.
 
-The difference is negligible across all evaluated metrics: position error increases by only **0.01 m** on average, velocity error by **0.01 m/s**, while the Mahalanobis and NLL errors remain extremely close.
+The difference is negligible across all evaluated metrics: the mean position and velocity errors are identical, while only the 95th percentiles of the Mahalanobis and NLL errors differ marginally.
 
 This is a strong indication that the use of partial initialization and partial updates does not significantly degrade the tracking quality on states where complete measurements are available.
 
@@ -104,12 +104,12 @@ This is a strong indication that the use of partial initialization and partial u
 
 | Configuration | Position Error [m] | Velocity Error [m/s] | Mahalanobis Error | NLL |
 |---|---:|---:|---:|---:|
-| **Standard — Partial Updates** | 1.83 / 5.30 | 2.63 / 8.58 | 13.81 / 51.06 | 10.44 / 29.20 |
-| **Restart — Partial Init. + Partial Updates** | 1.83 / 5.29 | 2.63 / 8.58 | 13.80 / 51.02 | 10.44 / 29.15 |
+| **Standard — Partial Updates** | 1.72 / 5.00 | 2.56 / 8.50 | 9.98 / 34.88 | 9.25 / 22.13 |
+| **Restart — Partial Init. + Partial Updates** | 1.72 / 5.01 | 2.55 / 8.47 | 9.97 / 34.94 | 9.25 / 22.17 |
 
 The Restart configuration also provides **essentially identical performance** to the standard configuration with partial updates.
 
-The differences are negligible across all metrics, with the Restart configuration even showing marginally lower 95th-percentile errors for position, Mahalanobis error, and NLL.
+The differences are negligible across all metrics, with the Restart configuration even showing marginally lower velocity errors and mean Mahalanobis error.
 
 This result is particularly important because it shows that introducing partial initialization does **not introduce an additional performance penalty during the subsequent partial-update tracking process**.
 
@@ -121,7 +121,7 @@ The slight degradation observed in the global evaluation of the Restart configur
 
 The results demonstrate that the proposed **Full Restart strategy successfully stabilizes partial initialization while preserving the tracking performance of the standard EKF**.
 
-A restart threshold of **1.2** provides the most convincing compromise in the current evaluation. It increases global track availability from **90.65% to 92.20%** compared with the standard Partial Init. + Partial Updates configuration, while also improving the global position and velocity errors.
+A restart threshold of **1.2** provides the most convincing compromise in the current evaluation. It increases global track availability from **92.67% to 94.33%** compared with the standard Partial Init. + Partial Updates configuration, while also improving the global position and velocity errors.
 
 More importantly, the Benchmark Mode results show that the Restart configuration achieves virtually the same estimation performance as both relevant standard configurations when evaluated on common states.
 

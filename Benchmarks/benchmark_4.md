@@ -28,6 +28,8 @@ The following configurations are used as references:
 
 The Full Restart Heuristic is included as a reference for the configuration handling partial initialization, using the previously selected reset threshold of 1.2.
 
+> **Note on the UKF parameters:** The UKF is evaluated with standard, untuned Unscented Transform parameters (α = 10⁻³, β = 2, κ = 0). With such a small α, the sigma points are located very close to the mean (at about α·√n ≈ 0.0025 standard deviations), so the transform mainly captures the local behaviour of the measurement function around the predicted state. The UKF then behaves close to a linearization-based filter such as the EKF, with an additional second-order correction. The results of this benchmark should therefore be interpreted as those of a baseline UKF: tuning the Unscented Transform parameters, statically or adaptively, could improve its performance, in particular when the state uncertainty is large.
+
 ---
 
 ## 3. Global Evaluation of the UKF
@@ -36,12 +38,12 @@ The Full Restart Heuristic is included as a reference for the configuration hand
 
 | Configuration | Track Availability | Position Error [m] | Velocity Error [m/s] | Mahalanobis Error |        NLL Error |
 | ------------- | -----------------: | -----------------: | -------------------: | ----------------: | ---------------: |
-| **UKF**       |         **90.89%** |    **1.79 / 5.17** |      **2.63 / 8.62** | **12.48 / 48.44** | **9.81 / 27.95** |
-| Standard EKF  |             90.84% |        1.81 / 5.20 |          2.63 / 8.59 |     12.79 / 49.96 |     9.94 / 28.55 |
+| **UKF**       |         **93.28%** |    **1.70 / 4.97** |      **2.57 / 8.52** |   **8.87 / 33.19** | **8.71 / 21.30** |
+| Standard EKF  |             92.98% |        1.70 / 4.96 |          2.55 / 8.46 |      9.09 / 34.65 |     8.81 / 21.99 |
 
 The UKF and standard EKF exhibit very similar overall tracking performance in this configuration.
 
-Track availability is almost identical, with only a 0.05 percentage-point difference between the two filters. The mean position error is slightly lower for the UKF, while the mean velocity error is identical.
+Track availability is very close, with a 0.30 percentage-point difference in favour of the UKF. The mean position error is identical, while the velocity errors are marginally higher for the UKF.
 
 The uncertainty-related metrics show a somewhat larger difference. The UKF achieves lower mean and 95th-percentile Mahalanobis and NLL errors, indicating that its estimates are slightly better aligned with their associated uncertainty.
 
@@ -53,14 +55,14 @@ However, the differences remain relatively small. These results therefore sugges
 
 | Configuration | Track Availability | Position Error [m] | Velocity Error [m/s] | Mahalanobis Error |         NLL Error |
 | ------------- | -----------------: | -----------------: | -------------------: | ----------------: | ----------------: |
-| **UKF**       |         **91.73%** |    **1.82 / 5.24** |      **2.64 / 8.66** | **13.36 / 49.10** | **10.24 / 28.29** |
-| Standard EKF  |             91.73% |        1.84 / 5.30 |          2.64 / 8.62 |     13.81 / 51.06 |     10.45 / 29.21 |
+| **UKF**       |         **94.08%** |    **1.72 / 5.03** |      **2.57 / 8.55** |  **9.70 / 33.59** |  **9.13 / 21.52** |
+| Standard EKF  |             93.88% |        1.72 / 5.00 |          2.56 / 8.50 |      9.98 / 34.85 |      9.25 / 22.14 |
 
-With partial updates enabled, both filters obtain exactly the same track availability of 91.73%.
+With partial updates enabled, the UKF again obtains a slightly higher track availability (94.08% versus 93.88%).
 
-The UKF nevertheless provides slightly lower position, Mahalanobis, and NLL errors than the standard EKF. The velocity error remains identical in mean value, while the 95th-percentile velocity error is marginally higher for the UKF.
+The UKF also provides lower Mahalanobis and NLL errors than the standard EKF, while the position and velocity errors are identical or marginally higher.
 
-The differences are again relatively limited, but the same general trend as in the previous configuration can be observed: the UKF maintains essentially the same tracking availability while producing slightly lower estimation and uncertainty-related errors.
+The differences are again relatively limited, but the same general trend as in the previous configuration can be observed: the UKF maintains a similar or slightly higher track availability while producing slightly lower uncertainty-related errors.
 
 ---
 
@@ -68,10 +70,10 @@ The differences are again relatively limited, but the same general trend as in t
 
 | Configuration                | Track Availability | Position Error [m] | Velocity Error [m/s] | Mahalanobis Error |         NLL Error |
 | ---------------------------- | -----------------: | -----------------: | -------------------: | ----------------: | ----------------: |
-| **UKF**                      |         **91.14%** |    **2.03 / 5.58** |      **2.80 / 9.09** | **15.13 / 51.38** | **11.22 / 29.61** |
-| Full Restart Heuristic (1.2) |             91.48% |        1.97 / 5.47 |          2.66 / 8.75 |     14.14 / 49.77 |     10.72 / 28.46 |
+| **UKF**                      |         **93.53%** |    **1.93 / 5.46** |      **2.74 / 9.05** | **11.24 / 37.06** |  **9.97 / 23.66** |
+| Full Restart Heuristic (1.2) |             93.62% |        1.85 / 5.23 |          2.59 / 8.62 |     10.40 / 34.74 |      9.56 / 22.26 |
 
-With partial initialization enabled, the UKF increases track availability from the corresponding baseline by only **0.25 percentage points**, which is substantially lower than the **0.64 percentage-point gain** achieved by both the Full Restart Heuristic and the CMKF. Since the latter corresponds to the maximum achievable gain in this configuration, the UKF therefore exploits only a limited fraction of the available partial initializations.
+With partial initialization enabled, the UKF increases track availability from the corresponding baseline by only **0.25 percentage points**, which is substantially lower than the **0.64 and 0.63 percentage-point gains** achieved by the Full Restart Heuristic and the CMKF respectively. Since the latter corresponds to the maximum achievable gain in this configuration, the UKF therefore exploits only a limited fraction of the available partial initializations.
 
 Despite the limited availability gain, the UKF maintains reasonable estimation accuracy when partial initialization is used. However, its errors remain consistently higher than those of the Full Restart Heuristic across all evaluated metrics, with the difference being particularly visible for velocity and the statistical metrics. This shows that the UKF not only exploits fewer partial initializations, but also provides less accurate estimates on the tracks that it successfully maintains.
 
@@ -81,12 +83,12 @@ Despite the limited availability gain, the UKF maintains reasonable estimation a
 
 | Configuration                | Track Availability | Position Error [m] | Velocity Error [m/s] | Mahalanobis Error |         NLL Error |
 | ---------------------------- | -----------------: | -----------------: | -------------------: | ----------------: | ----------------: |
-| **UKF**                      |         **91.81%** |    **2.01 / 5.54** |      **2.79 / 9.14** | **15.99 / 52.03** | **11.62 / 29.93** |
-| Full Restart Heuristic (1.2) |             92.20% |        1.96 / 5.50 |          2.68 / 8.78 |     15.20 / 51.10 |     11.22 / 29.25 |
+| **UKF**                      |         **94.14%** |    **1.91 / 5.43** |      **2.73 / 9.10** | **12.18 / 37.27** | **10.42 / 23.64** |
+| Full Restart Heuristic (1.2) |             94.33% |        1.84 / 5.22 |          2.59 / 8.65 |     11.36 / 35.02 |     10.01 / 22.32 |
 
-When partial initialization and partial updates are combined, the UKF achieves a track availability of 91.81%, compared with 92.20% for the Full Restart Heuristic, corresponding to a **0.39 percentage-point difference**.
+When partial initialization and partial updates are combined, the UKF achieves a track availability of 94.14%, compared with 94.33% for the Full Restart Heuristic, corresponding to a **0.19 percentage-point difference**.
 
-The 0.39 percentage-point difference is consistent with the separate analyses of partial measurements. Partial updates produced the same availability gain for both approaches, while partial initialization resulted in a 0.39 percentage-point gap between the UKF and the Full Restart Heuristic. The combined result therefore directly reflects the limited exploitation of partial initialization by the UKF.
+This difference is consistent with the separate analyses of partial measurements. Without partial measurements, the UKF starts from a 0.30 percentage-point higher availability than the standard EKF on which the Full Restart Heuristic relies. Partial updates then produce a slightly lower gain for the UKF (0.80 versus 0.90 percentage points), while partial initialization results in a 0.39 percentage-point lower gain (0.25 versus 0.64 percentage points). The combined result therefore mainly reflects the limited exploitation of partial initialization by the UKF, which more than offsets its initial availability advantage.
 
 The UKF nevertheless maintains relatively close estimation performance, although the Full Restart Heuristic achieves lower errors across all evaluated metrics. The main limitation of the UKF in this configuration is therefore its ability to exploit partial initialization, rather than the subsequent processing of partial updates.
 
@@ -96,12 +98,12 @@ The UKF nevertheless maintains relatively close estimation performance, although
 
 ### 4.1 UKF vs Standard EKF with Complete Measurements
 
-The UKF and standard EKF share **99.7% of their track lifetime in both directions**, indicating an almost identical track survival behaviour.
+The UKF and standard EKF share **99.5% and 99.8% of their respective track lifetimes**, indicating an almost identical track survival behaviour.
 
 | Filter           | Track survival |        Position error |            Velocity error |   Mahalanobis error |                NLL |
 | ---------------- | -------------: | --------------------: | ------------------------: | ------------------: | -----------------: |
-| **UKF**          |         18,178 | 1.79 m (95% < 5.16 m) | 2.61 m/s (95% < 8.55 m/s) | 12.41 (95% < 48.00) | 9.76 (95% < 27.73) |
-| **Standard EKF** |         18,168 | 1.80 m (95% < 5.19 m) | 2.61 m/s (95% < 8.54 m/s) | 12.75 (95% < 49.48) | 9.91 (95% < 28.39) |
+| **UKF**          |         18,657 | 1.69 m (95% < 4.91 m) | 2.54 m/s (95% < 8.36 m/s) |  8.78 (95% < 32.66) | 8.64 (95% < 21.01) |
+| **Standard EKF** |         18,597 | 1.70 m (95% < 4.95 m) | 2.54 m/s (95% < 8.39 m/s) |  9.07 (95% < 34.56) | 8.79 (95% < 21.88) |
 
 Overall, the two filters exhibit almost identical tracking performance in this configuration. The estimation errors are essentially unchanged between the two approaches, while the statistical metrics show only a slight difference in favour of the UKF.
 
@@ -111,12 +113,12 @@ This close agreement is consistent with the use of complete and relatively accur
 
 ### 4.2 UKF vs Full Restart Heuristic with Partial Initialization
 
-The UKF and Full Restart Heuristic share **99.5% and 99.0% of their respective track lifetimes**, respectively.
+The UKF and Full Restart Heuristic share **99.6% and 99.5% of their respective track lifetimes**, respectively.
 
 | Filter                     | Track survival |        Position error |            Velocity error |   Mahalanobis error |                 NLL |
 | -------------------------- | -------------: | --------------------: | ------------------------: | ------------------: | ------------------: |
-| **UKF**                    |         18,219 | 2.01 m (95% < 5.48 m) | 2.76 m/s (95% < 8.94 m/s) | 14.87 (95% < 50.31) | 11.07 (95% < 28.99) |
-| **Full Restart Heuristic** |         18,297 | 1.96 m (95% < 5.42 m) | 2.64 m/s (95% < 8.58 m/s) | 14.23 (95% < 49.02) | 10.75 (95% < 28.25) |
+| **UKF**                    |         18,705 | 1.92 m (95% < 5.38 m) | 2.71 m/s (95% < 8.92 m/s) | 11.12 (95% < 36.50) |  9.89 (95% < 23.28) |
+| **Full Restart Heuristic** |         18,724 | 1.85 m (95% < 5.21 m) | 2.58 m/s (95% < 8.53 m/s) | 10.41 (95% < 34.74) |  9.55 (95% < 22.26) |
 
 As seen previously, the Full Restart Heuristic achieves higher track availability than the UKF in this configuration. The benchmark shows that the difference in estimation performance is also consistent across all metrics, with the UKF showing higher position, velocity, Mahalanobis, and NLL errors. The degradation is moderate but clearly present, particularly for velocity and the statistical metrics.
 
@@ -128,9 +130,9 @@ The UKF is therefore able to handle partial initialization and maintain a high l
 
 ### 5.1 Summary of UKF Performance
 
-The evaluation of the Unscented Kalman Filter yields a nuanced conclusion regarding its applicability to the radar tracking pipeline. Under nominal conditions with complete measurements, the UKF demonstrates a slight but measurable improvement over the standard EKF. By bypassing the first-order Taylor series approximation (Jacobian) and using the Unscented Transform (UT) to propagate sigma points, the UKF achieves marginally better statistical consistency (lower Mahalanobis and NLL errors) while maintaining equivalent track availability.
+The evaluation of the Unscented Kalman Filter yields a nuanced conclusion regarding its applicability to the radar tracking pipeline. Under nominal conditions with complete measurements, the UKF demonstrates a slight but measurable improvement over the standard EKF. By bypassing the first-order Taylor series approximation (Jacobian) and using the Unscented Transform (UT) to propagate sigma points, the UKF achieves marginally better statistical consistency (lower Mahalanobis and NLL errors) while maintaining equivalent or slightly higher track availability.
 
-However, the UKF performs less effectively when confronted with partial initializations. While it performs slightly better than the standard EKF, the UKF only achieves a **0.25 percentage-point** gain in track availability. In contrast, both the Full Restart Heuristic and the Converted Measurement Kalman Filter (CMKF) achieve a **0.64 percentage-point gain**. Furthermore, the UKF exhibits higher estimation errors on the tracks it manages to maintain compared to the reference heuristic model.
+However, the UKF performs less effectively when confronted with partial initializations. While it performs slightly better than the standard EKF, the UKF only achieves a **0.25 percentage-point** gain in track availability. In contrast, the Full Restart Heuristic and the Converted Measurement Kalman Filter (CMKF) achieve gains of **0.64 and 0.63 percentage points** respectively. Furthermore, the UKF exhibits higher estimation errors on the tracks it manages to maintain compared to the reference heuristic model.
 
 ### 5.2 The Gaussian Limitation on Partial Initializations
 

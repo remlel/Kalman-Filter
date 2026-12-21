@@ -26,14 +26,16 @@ The benchmarks therefore progressively investigate whether and how the exploitat
 
 The benchmarks are performed on a dataset containing **100 scenarios** of 20 seconds each, with an update rate of 10Hz.
 
-The dataset contains **95.25% complete measurements** (no missing values). Including partial measurements, **98.76% of the expected measurements contain usable information**.
-Partial measurements, defined here as measurements containing range and Doppler information but missing azimuth and elevation, account for **1.13% of all measurements**. As a consequence, naturally occurring partial initializations are relatively limited.
+The dataset contains **97.63% complete measurements** (no missing values). Including partial measurements, **98.76% of the expected measurements contain usable information**.
+Partial measurements, defined here as measurements containing range and Doppler information but missing azimuth and elevation, account for **1.13% of all measurements**. The remaining 1.24% are empty measurements (no information at all). As a consequence, naturally occurring partial initializations are relatively limited.
 
 To obtain sufficient statistical coverage for evaluating partial initialization, the first measurement of each scenario is deliberately degraded to create a controlled set of partial-initialization cases.
 
 This artificial degradation is intended to provide a representative and controlled evaluation of the initialization mechanism rather than reproduce the exact natural distribution of measurement losses.
 
 > **Note:** These figures characterize the measurement availability in the dataset and should not be interpreted as theoretical upper bounds on tracking availability.
+
+> **Process noise and reproducibility:** The constant-velocity model uses a data-driven acceleration standard deviation σ_acc = 6.79 m/s² (square root of the trace of the 3D acceleration covariance). The 3D variance is shared equally among the three axes, so the variance injected in Q on each axis is σ_acc²/3 ≈ 15.4 m²/s⁴. Monte Carlo partial initializations use a fixed random seed for reproducibility.
 
 ---
 

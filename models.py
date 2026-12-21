@@ -104,6 +104,29 @@ def h_nonlinear(state: np.ndarray, radar_pos: np.ndarray = np.array([0.0, 0.0, 0
     
 
 
+def h_nonlinear_batch(states: np.ndarray, radar_pos: np.ndarray = np.array([0.0, 0.0, 0.0])) -> np.ndarray:
+    """
+    Vectorized version of h_nonlinear, applied to a set of states (e.g. particles).
+
+    Args:
+        states (np.ndarray): States [x, y, z, vx, vy, vz] (N x 6).
+    Returns:
+        np.ndarray: Measurements [range, doppler, azimuth, elevation] (N x 4).
+    """
+
+    d = states[:, 0:3] - radar_pos
+    v = states[:, 3:6]
+    horizontal = np.hypot(d[:, 0], d[:, 1])
+    range_ = np.maximum(np.sqrt(horizontal**2 + d[:, 2]**2), 1e-6)
+
+    speed = - np.sum(d * v, axis=1) / range_                 # Positive when target moving towards radar
+    azimuth = np.arctan2(d[:, 1], d[:, 0])
+    elevation = np.arctan2(d[:, 2], horizontal)
+
+    return np.column_stack((range_, speed, azimuth, elevation))
+
+
+
 def compute_jacobian(func, state: np.ndarray, *args) -> np.ndarray:
     """
     Dynamically calculates the Jacobian of any function (deterministic).
@@ -131,7 +154,7 @@ def compute_jacobian(func, state: np.ndarray, *args) -> np.ndarray:
 
 
 
-def get_initial_state(Z_init: np.ndarray, config: TrackerConfig):
+def get_initial_state(Z_init: np.ndarray, config: TrackerConfig, return_samples: bool = False):
     """
     Calculates an initial state vector and initial covariance matrix. 
     This function handles various cases, regarding the number of measurements in the measurement vector.
@@ -143,9 +166,11 @@ def get_initial_state(Z_init: np.ndarray, config: TrackerConfig):
         sigma_array : standard deviation of measured quantities.
         antenna_array : characterizes the radar surveillance zone.
         radar_pos : position of the radar in the cartesian coordinate system.
+        return_samples : also returns the Monte Carlo samples (partial measurements).
     Returns:
         X_init (np.ndarray) : initial state vector.
         P_init (np.ndarray) : initial covariance matrix.
+        samples (np.ndarray | None) : only if return_samples, Monte Carlo samples (N x 6), None for a full measurement.
     """
 
     r, v_rad, az, el = Z_init.flatten()
@@ -202,7 +227,7 @@ def get_initial_state(Z_init: np.ndarray, config: TrackerConfig):
         # 5. Non-linear uncertainty propagation
         P_init = J_full @ Cov_inputs @ J_full.T
 
-        return X_init, P_init
+        return (X_init, P_init, None) if return_samples else (X_init, P_init)
 
 
     # ====| Measurement : range & radial velocity |==== #
@@ -219,9 +244,9 @@ def get_initial_state(Z_init: np.ndarray, config: TrackerConfig):
         v_v_sample = np.random.normal(0, np.sqrt(sigma2_vv), N)
         v_w_sample = np.random.normal(0, np.sqrt(sigma2_vw), N)
 
-        X_init, P_init = monte_carlo_post_process(N, r_sample, az_sample, el_sample, v_u_sample, v_v_sample, v_w_sample, radar_pos)
+        result = monte_carlo_post_process(N, r_sample, az_sample, el_sample, v_u_sample, v_v_sample, v_w_sample, radar_pos, return_samples)
         
-        return X_init, P_init
+        return result
 
 
     # ====| Measurement : range & radial velocity & azimuth |==== #
@@ -238,9 +263,9 @@ def get_initial_state(Z_init: np.ndarray, config: TrackerConfig):
         v_v_sample = np.random.normal(0, np.sqrt(sigma2_vv), N)
         v_w_sample = np.random.normal(0, np.sqrt(sigma2_vw), N)
 
-        X_init, P_init = monte_carlo_post_process(N, r_sample, az_sample, el_sample, v_u_sample, v_v_sample, v_w_sample, radar_pos)
+        result = monte_carlo_post_process(N, r_sample, az_sample, el_sample, v_u_sample, v_v_sample, v_w_sample, radar_pos, return_samples)
         
-        return X_init, P_init
+        return result
     
 
     # ====| Measurement : range & radial velocity & elevation |==== #
@@ -257,9 +282,9 @@ def get_initial_state(Z_init: np.ndarray, config: TrackerConfig):
         v_v_sample = np.random.normal(0, np.sqrt(sigma2_vv), N)
         v_w_sample = np.random.normal(0, np.sqrt(sigma2_vw), N)
 
-        X_init, P_init = monte_carlo_post_process(N, r_sample, az_sample, el_sample, v_u_sample, v_v_sample, v_w_sample, radar_pos)
+        result = monte_carlo_post_process(N, r_sample, az_sample, el_sample, v_u_sample, v_v_sample, v_w_sample, radar_pos, return_samples)
         
-        return X_init, P_init
+        return result
 
 
     # ====| Measurement : azimuth & elevation |==== #
@@ -279,9 +304,9 @@ def get_initial_state(Z_init: np.ndarray, config: TrackerConfig):
         v_v_sample = np.random.normal(0, np.sqrt(sigma2_isotrope), N)
         v_w_sample = np.random.normal(0, np.sqrt(sigma2_isotrope), N)
 
-        X_init, P_init = monte_carlo_post_process(N, r_sample, az_sample, el_sample, v_u_sample, v_v_sample, v_w_sample, radar_pos)
+        result = monte_carlo_post_process(N, r_sample, az_sample, el_sample, v_u_sample, v_v_sample, v_w_sample, radar_pos, return_samples)
         
-        return X_init, P_init
+        return result
 
 
 def conv_Sphe2Cart(meas: np.ndarray, radar_pos: np.ndarray = np.array([0.0, 0.0, 0.0])):
@@ -349,7 +374,7 @@ def full_state_mapping(vars, radar_pos: np.ndarray = np.array([0.0, 0.0, 0.0])):
 
 
 def monte_carlo_post_process(N: int, r_sample, az_sample, el_sample, v_u_sample, v_v_sample, v_w_sample, 
-                radar_pos: np.ndarray = np.array([0.0, 0.0, 0.0])):
+                radar_pos: np.ndarray = np.array([0.0, 0.0, 0.0]), return_samples: bool = False):
     """Processes the samples of a Monte Carlo simulation. 
         It converts the generated points into state vectors, and calculates the mean state and covariance matrix."""
 
@@ -371,4 +396,5 @@ def monte_carlo_post_process(N: int, r_sample, az_sample, el_sample, v_u_sample,
     X_init = np.mean(state_array, axis=0).reshape(6, 1)
     P_init = np.cov(state_array, rowvar=False)
 
-    return X_init, P_init
+    # Optionally returning the generated samples (used by the particle-based initialization phase)
+    return (X_init, P_init, state_array) if return_samples else (X_init, P_init)

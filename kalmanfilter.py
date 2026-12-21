@@ -34,6 +34,8 @@ class KalmanFilter:
             self.updater = UKF(config)
         elif config.update_strategy.lower() == "ukf_heuristic_reset":
             self.updater = UKF_HeuristicReset(config)
+        elif config.update_strategy.lower() == "ukf_particle_init":
+            self.updater = UKF_ParticleInit(config)
         elif config.update_strategy.lower() == "iekf":
             self.updater = IEKF(config)
         else:
@@ -56,3 +58,6 @@ class KalmanFilter:
         
         # Prediction of the next covariance matrix
         self.p = F @ self.p @ F.T + Q
+
+        # Hook for update strategies carrying additional representations of the state (e.g. particles)
+        self.updater.on_predict(F)

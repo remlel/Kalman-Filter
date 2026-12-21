@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 import numpy as np
-from models import get_initial_state, conv_Sphe2Cart, h_nonlinear, compute_jacobian, get_Q_CV
+from models import get_initial_state, conv_Sphe2Cart, h_nonlinear, h_nonlinear_batch, compute_jacobian, get_Q_CV
 
 
 
@@ -34,6 +34,32 @@ class UpdateStrategy(ABC):
         I = np.eye(tracker.kalmanfilter.p.shape[0])
         tracker.kalmanfilter.p = (I - K_part @ H_part) @ tracker.kalmanfilter.p
 
+    def on_predict(self, F):
+        """Hook called after each prediction of the Kalman filter. Does nothing by default (used by filters carrying particles)."""
+        pass
+
+    def entry_thresholds(self):
+        """Gating thresholds (indexed by degrees of freedom) used to accept a measurement. Overridden by filters using a specific entry gate (IEKF)."""
+        return self.config.gating_thresholds
+
+    def inflate_covariance(self, tracker, D2, dof):
+        """
+        Adaptive Q ("CV_AQ" transition model): inflates the predicted covariance in place when the normalized
+        Mahalanobis distance of the innovation indicates a maneuver. Common to every filter: the caller then
+        recomputes its own innovation covariance and Kalman gain with the inflated covariance.
+        """
+
+        # Calculating ratio (Normalizing DOF)
+        current_ratio = D2 / self.config.maneuver_thresholds[dof]
+
+        # Calculating EMA Mahalanobis distance & scale factor
+        if self.ratio_ema == 0 : self.ratio_ema = current_ratio
+        self.ratio_ema = (1-self.config.K_ema)*self.ratio_ema  + self.config.K_ema*current_ratio
+        scale_factor = max(1, self.ratio_ema)
+
+        # Inflating the predicted covariance with the additional process noise
+        tracker.kalmanfilter.p += get_Q_CV(self.config.dt, (scale_factor - 1)*self.config.q_var_axis)
+
     @abstractmethod
     def apply(self, tracker, z_meas, z_pred, mask, R):
         pass
@@ -61,42 +87,19 @@ class EKF_Gating(UpdateStrategy):
         # Calculating truncated mahalanobis parameters
         D2 = calculate_mahalanobis(z_meas_part, z_pred_part, S_part)
         dof = np.sum(mask)
-        if self.config.update_strategy == "iekf":
-            gating_threshold = self.config.iekf_entry_thresholds[dof]
-        else:
-            gating_threshold = self.config.gating_thresholds[dof] 
 
-        if D2 <= gating_threshold:
-
-            if self.config.transition_model == "CV_CQ":
-
-                # Gating passed: calling the specific update of the child class
-                return self.perform_update(tracker, mask, z_meas_part, z_pred_part, K_part, H_part, R_part)
-
-            elif self.config.transition_model == "CV_AQ":
-
-                # Calculating ratio (Normalizing DOF)
-                maneuver_ref = self.config.maneuver_thresholds[dof]
-                current_ratio = D2/maneuver_ref
-
-                # Calculating EMA Mahalanobis distance & scale factor
-                if self.ratio_ema == 0 : self.ratio_ema = current_ratio
-                self.ratio_ema = (1-self.config.K_ema)*self.ratio_ema  + self.config.K_ema*current_ratio
-                scale_factor = max(1, self.ratio_ema)
-
-                # Calculating new parameters for update
-                tracker.kalmanfilter.p += get_Q_CV(self.config.dt, (scale_factor - 1)*self.config.sigma_acc)  
-                # Calculating truncated covariance innovation 
-                S_part = H_part @ tracker.kalmanfilter.p @ H_part.T + R_part
-                # Kalman Gain
-                K_part = tracker.kalmanfilter.p @ H_part.T @ np.linalg.solve(S_part, np.eye(S_part.shape[0]))
-
-                # Calling specific update of the child class
-                return self.perform_update(tracker, mask, z_meas_part, z_pred_part, K_part, H_part, R_part)
-
-        else:
+        if D2 > self.entry_thresholds()[dof]:
             # Measurement rejected
             return False
+
+        if self.config.transition_model == "CV_AQ":
+            # Adaptive Q: inflating the covariance, then recomputing the innovation covariance and Kalman gain
+            self.inflate_covariance(tracker, D2, dof)
+            S_part = H_part @ tracker.kalmanfilter.p @ H_part.T + R_part
+            K_part = tracker.kalmanfilter.p @ H_part.T @ np.linalg.solve(S_part, np.eye(S_part.shape[0]))
+
+        # Gating passed: calling the specific update of the child class
+        return self.perform_update(tracker, mask, z_meas_part, z_pred_part, K_part, H_part, R_part)
 
     @abstractmethod
     def perform_update(self, tracker, mask, z_meas_part, z_pred_part, K_part, H_part, R_part):
@@ -190,32 +193,14 @@ class CMKF(UpdateStrategy):
     
             if D2 <= gating_threshold:
 
-                if self.config.transition_model == "CV_CQ":
-
-                    tracker.kalmanfilter.x = tracker.kalmanfilter.x + K_cart @ Y_cart                                 # Updating position
-                    tracker.kalmanfilter.p = (np.eye(K_cart.shape[0]) - K_cart @ H_lin) @ tracker.kalmanfilter.p      # Updating covariance matrix: including position-velocity covariances
-
-                elif self.config.transition_model == "CV_AQ":
-                
-                    # Calculating ratio (Normalizing DOF)
-                    maneuver_ref = self.config.maneuver_thresholds[3]
-                    current_ratio = D2/maneuver_ref
-    
-                    # Calculating EMA Mahalanobis distance & scale factor
-                    if self.ratio_ema == 0 : self.ratio_ema = current_ratio
-                    self.ratio_ema = (1-self.config.K_ema)*self.ratio_ema  + self.config.K_ema*current_ratio
-                    scale_factor = max(1, self.ratio_ema)
-    
-                    # Calculating new parameters for update
-                    tracker.kalmanfilter.p += get_Q_CV(self.config.dt, (scale_factor - 1)*self.config.sigma_acc)  
-                    # Cartesian Covariance Innovation 
+                if self.config.transition_model == "CV_AQ":
+                    # Adaptive Q: inflating the covariance, then recomputing the cartesian innovation covariance and Kalman gain
+                    self.inflate_covariance(tracker, D2, 3)
                     S_cart = H_lin @ tracker.kalmanfilter.p @ H_lin.T + R_cart
-                    # Cartesian Kalman Gain
                     K_cart = tracker.kalmanfilter.p @ H_lin.T @ np.linalg.solve(S_cart, np.eye(S_cart.shape[0]))
-    
-                    # Updating State and Covariance with new components
-                    tracker.kalmanfilter.x = tracker.kalmanfilter.x + K_cart @ Y_cart
-                    tracker.kalmanfilter.p = (np.eye(K_cart.shape[0]) - K_cart @ H_lin) @ tracker.kalmanfilter.p
+
+                tracker.kalmanfilter.x = tracker.kalmanfilter.x + K_cart @ Y_cart                                 # Updating position
+                tracker.kalmanfilter.p = (np.eye(K_cart.shape[0]) - K_cart @ H_lin) @ tracker.kalmanfilter.p      # Updating covariance matrix: including position-velocity covariances
 
             else:
                 # Measurement rejected: no update at all
@@ -267,7 +252,11 @@ class UKF_Gating(UpdateStrategy):
     def __init__(self, config):
         super().__init__(config)
 
-    def apply(self, tracker, z_meas, z_pred, mask, R):
+    def unscented_transform(self, tracker, mask, R):
+        """
+        Propagates sigma points (generated from the current state and covariance) through the measurement function.
+        Returns the predicted measurement (full, 4 components), the truncated innovation covariance and the Kalman gain.
+        """
 
         # ---| 1. Unscented Transform Hyper Parameters |--- #
 
@@ -311,9 +300,6 @@ class UKF_Gating(UpdateStrategy):
         for i in range(2*n+1):
             z_pred_ukf += weights_mean[i] * sigma_points_pol[:, i]       # Weighted average
 
-        # Innovation
-        y_part = z_meas[mask] - z_pred_ukf[mask].reshape(-1, 1)
-        
         # ---| 5. Non-Linear Projection : Uncertainty Matrices |--- #
 
         # Initialization
@@ -336,52 +322,33 @@ class UKF_Gating(UpdateStrategy):
         # Kalman Gain
         K_part = P_xz @ np.linalg.inv(S_part)
 
-        # ---| 6. Gating |--- #
+        return z_pred_ukf, S_part, K_part
+
+    def apply(self, tracker, z_meas, z_pred, mask, R):
+
+        # ---| 1. Unscented Transform |--- #
+
+        z_pred_ukf, S_part, K_part = self.unscented_transform(tracker, mask, R)
+
+        # ---| 2. Gating |--- #
 
         D2 = calculate_mahalanobis(z_meas[mask], z_pred_ukf[mask].reshape(-1, 1), S_part)
         dof = np.sum(mask)
-        gating_threshold = self.config.gating_thresholds[dof]
-        
-        if D2 <= gating_threshold:
 
-            if self.config.transition_model == "CV_CQ":
-
-                # Calling specific update of the child class
-                return self.perform_update(tracker, K_part, y_part, S_part, mask, z_meas)
-
-            elif self.config.transition_model == "CV_AQ":
-
-                # Calculating ratio (Normalizing DOF)
-                maneuver_ref = self.config.maneuver_thresholds[dof]
-                current_ratio = D2/maneuver_ref
-
-                # Calculating EMA Mahalanobis distance & scale factor
-                if self.ratio_ema == 0 : self.ratio_ema = current_ratio
-                self.ratio_ema = (1-self.config.K_ema)*self.ratio_ema  + self.config.K_ema*current_ratio
-                scale_factor = max(1, self.ratio_ema)
-
-                # Calculating new parameters for update
-                tracker.kalmanfilter.p += get_Q_CV(self.config.dt, (scale_factor - 1)*self.config.sigma_acc)  
-                # Covariance Innovation & Cross Correlation Matrix 
-                S_part = np.copy(R[np.ix_(mask, mask)] )          
-                P_xz = np.zeros((n, np.sum(mask)))
-        
-                for i in range(2*n+1):
-                    
-                    z_diff = sigma_points_pol[mask, i].reshape(-1, 1) - z_pred_ukf[mask].reshape(-1, 1)
-                    x_diff = sigma_points_cart[:, i].reshape(6, 1) - tracker.kalmanfilter.x
-                    S_part += weights_cov[i] * (z_diff @ z_diff.T)
-                    P_xz += weights_cov[i] * (x_diff @ z_diff.T)
-        
-                # Kalman Gain
-                K_part = P_xz @ np.linalg.inv(S_part)
-
-                # Calling specific update of the child class
-                return self.perform_update(tracker, K_part, y_part, S_part, mask, z_meas)
-
-        else:
+        if D2 > self.entry_thresholds()[dof]:
             # Measurement rejected
             return False
+
+        if self.config.transition_model == "CV_AQ":
+            # Adaptive Q: inflating the covariance, then regenerating the sigma points from the inflated covariance
+            self.inflate_covariance(tracker, D2, dof)
+            z_pred_ukf, S_part, K_part = self.unscented_transform(tracker, mask, R)
+
+        # Innovation
+        y_part = z_meas[mask] - z_pred_ukf[mask].reshape(-1, 1)
+
+        # Calling specific update of the child class
+        return self.perform_update(tracker, K_part, y_part, S_part, mask, z_meas)
 
     def apply_ukf_update(self, tracker, K_part, y_part, S_part):
         """
@@ -426,12 +393,110 @@ class UKF_HeuristicReset(UKF_Gating):
 
 
 
-class extended_UKF(UpdateStrategy):
-    """Specific process for predictions coming from a partial initialization. Monte Carlo based approach for azimuth and elevation (uniform distribution)."""
+class UKF_ParticleInit(UpdateStrategy):
+    """
+    UKF whose partially initialized phase is handled by a particle filter.
+    After a partial initialization (unobserved azimuth and elevation), the state is non-Gaussian (uniform over a spherical shell):
+    the Monte Carlo samples of the initialization are kept as particles, propagated and weighted by the measurement likelihood.
+    At the first accepted complete measurement, the particles are summarized by their weighted mean and covariance (handover)
+    and the track continues with a standard UKF. Tracks initialized with a complete measurement use the standard UKF directly.
+    The exported state and covariance are always the weighted mean and covariance of the particles (Gaussian summary).
+    """
+
+    # Diagnostic: effective sample size at each handover, and number of Gaussian reinitializations (fallback)
+    handover_ess = []
+    fallback_count = 0
 
     def __init__(self, config):
         super().__init__(config)
+        # COMPOSITION : standard UKF used outside the particle phase
         self.ukf = UKF(self.config)
+        self.particles = None           # (N x 6) particles, None outside the particle phase
+        self.weights = None             # (N,) normalized weights
+        self.rng = np.random.default_rng(0)     # Dedicated generator: the global random stream is left untouched
+
+    def load_particles(self, samples):
+        """Starts the particle phase with the Monte Carlo samples of a partial initialization (uniform weights)."""
+        self.particles = np.array(samples, dtype=float)
+        self.weights = np.full(len(self.particles), 1.0 / len(self.particles))
+
+    def on_predict(self, F):
+        """Propagates the particles with the constant velocity model and random accelerations (equivalent to Q)."""
+        if self.particles is None:
+            return
+        dt = self.config.dt
+        N = len(self.particles)
+        G = np.vstack((0.5 * dt**2 * np.eye(3), dt * np.eye(3)))                        # Acceleration -> state (Q = sigma^2 G G^T)
+        acc = self.rng.normal(0.0, np.sqrt(self.config.q_var_axis), size=(N, 3))
+        self.particles = self.particles @ F.T + acc @ G.T
+
+    def export_moments(self, tracker):
+        """Gaussian summary of the particles: weighted mean and covariance written in the Kalman filter."""
+        x = self.weights @ self.particles
+        diff = self.particles - x
+        tracker.kalmanfilter.x = x.reshape(-1, 1)
+        tracker.kalmanfilter.p = (self.weights[:, None] * diff).T @ diff
+
+    def resample(self):
+        """Systematic resampling (duplicates likely particles, removes unlikely ones)."""
+        N = len(self.particles)
+        positions = (self.rng.random() + np.arange(N)) / N
+        idx = np.minimum(np.searchsorted(np.cumsum(self.weights), positions), N - 1)
+        self.particles = self.particles[idx]
+        self.weights = np.full(N, 1.0 / N)
+
+    def apply(self, tracker, z_meas, z_pred, mask, R):
+
+        # ---| Outside the particle phase: standard UKF |--- #
+        if self.particles is None:
+            return self.ukf.apply(tracker, z_meas, z_pred, mask, R)
+
+        # ---| 1. Particles projected into the measurement space |--- #
+
+        Z = h_nonlinear_batch(self.particles, tracker.radar_pos)[:, mask]      # (N x m) predicted measurements
+        z_meas_part = z_meas[mask].flatten()
+        R_part = R[np.ix_(mask, mask)]
+
+        # ---| 2. Gating (moments of the predicted measurements) |--- #
+
+        z_mean = self.weights @ Z
+        dZ = Z - z_mean
+        S_part = (self.weights[:, None] * dZ).T @ dZ + R_part
+        D2 = calculate_mahalanobis(z_meas_part.reshape(-1, 1), z_mean.reshape(-1, 1), S_part)
+
+        if D2 > self.entry_thresholds()[np.sum(mask)]:
+            # Measurement rejected: the particles keep being propagated
+            return False
+
+        # ---| 3. Weighting by the measurement likelihood |--- #
+
+        innov = z_meas_part - Z
+        log_lik = -0.5 * np.sum((innov @ np.linalg.inv(R_part)) * innov, axis=1)
+        log_w = np.log(np.maximum(self.weights, 1e-300)) + log_lik
+        w = np.exp(log_w - np.max(log_w))
+        self.weights = w / np.sum(w)
+        ess = 1.0 / np.sum(self.weights**2)
+
+        # ---| 4. Handover (complete measurement) or resampling |--- #
+
+        if np.all(mask):
+            UKF_ParticleInit.handover_ess.append(ess)
+            if ess >= self.config.ess_min_handover:
+                # Gaussian summary of the posterior particles
+                self.export_moments(tracker)
+            else:
+                # Too few representative particles: Gaussian reinitialization from the complete measurement
+                UKF_ParticleInit.fallback_count += 1
+                tracker.kalmanfilter.x, tracker.kalmanfilter.p = get_initial_state(z_meas, self.config)
+            # End of the particle phase: the track continues with the standard UKF
+            self.particles, self.weights = None, None
+            return True
+
+        self.export_moments(tracker)
+        if ess < self.config.ess_resample_ratio * len(self.particles):
+            self.resample()
+
+        return True
 
 
 
@@ -442,7 +507,11 @@ class extended_UKF(UpdateStrategy):
 class IEKF(EKF_Gating):
 
     def __init__(self, config):
-        super().__init__(config)        
+        super().__init__(config)
+
+    def entry_thresholds(self):
+        """Permissive entry gate: the final (nominal) gate is applied after the iterations, on the relinearized innovation."""
+        return self.config.iekf_entry_thresholds
 
     def perform_update(self, tracker, mask, z_meas_part, z_pred_part, K_part, H_part, R_part):
         kf = tracker.kalmanfilter

@@ -18,7 +18,7 @@ class RadarTracker:
         
         # Parameters
         self.dt = config.dt
-        self.sigma_acc = config.sigma_acc
+        self.q_var_axis = config.q_var_axis
         self.R_elementary = config.R_elementary
         self.max_missed_detect = config.max_missed_detect
         self.radar_pos = config.radar_pos
@@ -39,7 +39,7 @@ class RadarTracker:
         # ---| 1. Prediction (always) |---#
 
         F = get_F_CV(self.dt)
-        Q = get_Q_CV(self.dt, self.sigma_acc)
+        Q = get_Q_CV(self.dt, self.q_var_axis)
         self.kalmanfilter.predict(F, Q)
 
         # ---| 2. Update (not always) |---#

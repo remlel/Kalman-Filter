@@ -2,7 +2,7 @@
 
 ## 1. Objective
 
-The objective of this benchmark is to characterize the behavior of the current tracking pipeline when using a basic Extened Kalman Filter (EKF) under different levels of measurement completeness.
+The objective of this benchmark is to characterize the behavior of the current tracking pipeline when using a basic Extended Kalman Filter (EKF) under different levels of measurement completeness.
 
 The current implementation relies on an Extended Kalman Filter with no additional mechanism specifically designed to handle partial initialization or partial measurement updates. The filter parameters, including the process and measurement noise models, have been calibrated using knowledge of the dataset and the characteristics of the simulated measurements. The resulting configuration therefore provides a consistent and representative implementation for the considered tracking problem.
 
@@ -49,18 +49,18 @@ The mean error provides information about the overall estimation accuracy, where
 
 ---
 
-## 5. Results
+## 4. Results
 
-### 5.1 Global Performance
+### 4.1 Global Performance
 
 The following results are obtained in evaluation mode.
 
 | Configuration | Track Availability | Position Error [m] | Velocity Error [m/s] | Mahalanobis Error | NLL Error |
 |---|---:|---:|---:|---:|---:|
-| No Partial Initialization / No Partial Update | 90.84% | 1.81 / 5.20 | 2.63 / 8.59 | 12.79 / 49.96 | 9.94 / 28.55 |
-| No Partial Initialization / Partial Update | 91.73% | 1.84 / 5.30 | 2.64 / 8.62 | 13.81 / 51.06 | 10.45 / 29.21 |
-| Partial Initialization / No Partial Update | 89.89% | 2.09 / 5.79 | 2.84 / 9.12 | 15.92 / 55.61 | 11.65 / 32.08 |
-| Partial Initialization / Partial Update | 90.65% | 2.08 / 5.84 | 2.82 / 9.08 | 23.47 / 54.85 | 15.40 / 31.68 |
+| No Partial Initialization / No Partial Update | 92.98% | 1.70 / 4.96 | 2.55 / 8.46 | 9.09 / 34.65 | 8.81 / 21.99 |
+| No Partial Initialization / Partial Update | 93.88% | 1.72 / 5.00 | 2.56 / 8.50 | 9.98 / 34.85 | 9.25 / 22.14 |
+| Partial Initialization / No Partial Update | 91.92% | 1.96 / 5.57 | 2.74 / 8.93 | 11.74 / 39.61 | 10.26 / 25.03 |
+| Partial Initialization / Partial Update | 92.67% | 1.92 / 5.41 | 2.72 / 8.95 | 12.67 / 38.53 | 10.70 / 24.39 |
 
 For the error metrics, the two values correspond respectively to the **mean** and the **95th percentile**.
 
@@ -68,17 +68,17 @@ The results show two clearly different behaviors depending on the type of partia
 
 ---
 
-### 5.2 Impact of Partial Updates
+### 4.2 Impact of Partial Updates
 
-Introducing partial updates increases track availability from **90.84% to 91.73%**.
+Introducing partial updates increases track availability from **92.98% to 93.88%**.
 
 This improvement is obtained while maintaining relatively similar estimation accuracy:
 
-- mean position error increases from 1.81 m to 1.84 m;
-- mean velocity error increases from 2.63 m/s to 2.64 m/s;
+- mean position error increases from 1.70 m to 1.72 m;
+- mean velocity error increases from 2.55 m/s to 2.56 m/s;
 - the 95th percentile errors remain of the same order of magnitude.
 
-The probabilistic metrics also increase moderately, with the mean Mahalanobis error increasing from 12.79 to 13.81 and the mean NLL increasing from 9.94 to 10.45.
+The probabilistic metrics also increase moderately, with the mean Mahalanobis error increasing from 9.09 to 9.98 and the mean NLL increasing from 8.81 to 9.25.
 
 These results indicate that the current partial-update mechanism is able to recover additional track states without causing a major degradation of the overall estimation quality.
 
@@ -88,20 +88,20 @@ The observed increase in availability nevertheless appears to outweigh this rela
 
 ---
 
-### 5.3 Impact of Partial Initialization
+### 4.3 Impact of Partial Initialization
 
 The effect of partial initialization is substantially different.
 
-When partial initialization is introduced without partial updates, track availability decreases from **90.84% to 89.89%**.
+When partial initialization is introduced without partial updates, track availability decreases from **92.98% to 91.92%**.
 
 At the same time, all estimation error metrics deteriorate:
 
-- mean position error increases from 1.81 m to 2.09 m;
-- the 95th percentile position error increases from 5.20 m to 5.79 m;
-- mean velocity error increases from 2.63 m/s to 2.84 m/s;
-- the 95th percentile velocity error increases from 8.59 m/s to 9.12 m/s;
-- mean Mahalanobis error increases from 12.79 to 15.92;
-- mean NLL increases from 9.94 to 11.65.
+- mean position error increases from 1.70 m to 1.96 m;
+- the 95th percentile position error increases from 4.96 m to 5.57 m;
+- mean velocity error increases from 2.55 m/s to 2.74 m/s;
+- the 95th percentile velocity error increases from 8.46 m/s to 8.93 m/s;
+- mean Mahalanobis error increases from 9.09 to 11.74;
+- mean NLL increases from 8.81 to 10.26.
 
 The degradation is therefore not limited to a small number of extreme cases. Both the average performance and the upper tail of the error distributions are affected.
 
@@ -119,26 +119,26 @@ In such a situation, the tracker may continue propagating an incorrect track thr
 
 ---
 
-### 5.4 Combined Partial Initialization and Partial Updates
+### 4.4 Combined Partial Initialization and Partial Updates
 
-When both mechanisms are enabled, track availability reaches **90.65%**.
+When both mechanisms are enabled, track availability reaches **92.67%**.
 
 The partial-update mechanism therefore partially compensates for the loss in availability caused by partial initialization. However, the estimation quality remains significantly degraded compared with the configuration without partial initialization.
 
-In particular, the probabilistic metrics show a substantial increase:
+In particular, the probabilistic metrics show a clear increase:
 
-- mean Mahalanobis error: **12.79 → 23.47**;
-- mean NLL: **9.94 → 15.40**.
+- mean Mahalanobis error: **9.09 → 12.67**;
+- mean NLL: **8.81 → 10.70**.
 
 The combined configuration therefore confirms, that improving track availability alone is not sufficient. A tracking strategy must also maintain a sufficiently accurate and statistically consistent state estimate. 
 
 ---
 
-## 6. Discussion
+## 5. Discussion
 
 Overall, the configuration A standard EKF provides reasonably good tracking performance. The estimation errors remain relatively close to the intrinsic measurement resolution, indicating that the achievable accuracy is already partly constrained by the available measurements.
 
-However, the results also reveal significant room for improvement, particularly in terms of **track availability and robustness in challenging situations**. Given the high proportion of measurements containing usable information in the dataset, the tracking solution could theoretically achieve an availability of at least **98.67%** under ideal conditions, compared with the current availability of around 91%. In addition, while the average estimation accuracy is already reasonably good, the higher errors observed in the tail of the distribution indicate that some edge cases are still not handled robustly. The main challenge is therefore no longer to obtain a generally effective tracker, but to further refine its behavior and improve its robustness in more difficult situations.
+However, the results also reveal significant room for improvement, particularly in terms of **track availability and robustness in challenging situations**. Given the high proportion of measurements containing usable information in the dataset, the tracking solution could theoretically achieve an availability of at least **98.76%** under ideal conditions, compared with the current availability of around 93%. In addition, while the average estimation accuracy is already reasonably good, the higher errors observed in the tail of the distribution indicate that some edge cases are still not handled robustly. The main challenge is therefore no longer to obtain a generally effective tracker, but to further refine its behavior and improve its robustness in more difficult situations.
 
 The results nevertheless highlight a clear difference between partial updates and partial initialization. **Partial updates improve track availability while maintaining broadly comparable estimation accuracy**, indicating that the EKF can make effective use of incomplete measurements without significantly compromising tracking performance.
 

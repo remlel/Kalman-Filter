@@ -52,9 +52,13 @@ def run_single_scenario(scenario_data: np.ndarray, estimated_states: np.ndarray,
         # Fetching initial measurement    
         Z_init = scenario_data[k].reshape(-1, 1)
     
-        X_init, P_init = get_initial_state(Z_init, config)
-        
+        X_init, P_init, samples = get_initial_state(Z_init, config, return_samples=True)
+
         tracker = RadarTracker(X_init, P_init, config)
+
+        # Particle-based strategies keep the Monte Carlo samples of a partial initialization
+        if samples is not None and hasattr(tracker.kalmanfilter.updater, "load_particles"):
+            tracker.kalmanfilter.updater.load_particles(samples)
         estimated_states[k, :] = tracker.kalmanfilter.x.flatten()
         covariance_matrices[k, :, :] = tracker.kalmanfilter.p
         k += 1  # Moving to next measurement

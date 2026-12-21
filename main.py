@@ -104,6 +104,9 @@ if __name__ == "__main__":
 
     # ---| 2. Setup |--- #
 
+    # Fixed seed: makes Monte Carlo partial initializations reproducible
+    np.random.seed(0)
+
     dataset_files = [
         'Dataset/Radar_Dataset_dt_0.1_1.mat',
         'Dataset/Radar_Dataset_dt_0.1_2.mat'
@@ -147,11 +150,11 @@ if __name__ == "__main__":
         # ---| Run 2 |--- #
 
         # ======> Chose Title <====== #
-        run2_title = "heuristic_reset (Init_Part & ~Update_Part)"
+        run2_title = "ukf_heuristic_reset (Init_Part & ~Update_Part)"
         # ======> Chose desired config <====== #
         my_config.allow_partial_init = True
         my_config.allow_partial_update = False
-        my_config.update_strategy = "heuristic_reset"
+        my_config.update_strategy = "ukf_heuristic_reset"
         #======================================#
 
         states_run2, cov_matrices_run2, _ = run_full_estimation(dataset_files, my_config)
