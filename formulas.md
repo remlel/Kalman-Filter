@@ -525,24 +525,24 @@ $$
 
 # Particle Filter Initialization (UKF + PF) - Equations Reference
 
-> **Note - Core Concept:** A particle filter (PF) represents the state distribution by $`N`$ random weighted samples (particles) instead of a mean and a covariance. It makes **no Gaussian assumption** and applies Bayes' rule directly through the weights: there is no linearization, no Jacobian and no Kalman gain. Here, it is only used during the non-Gaussian phase following a partial initialization (unobserved azimuth and elevation, uniform distribution). At the first complete measurement, the particles are summarized by a Gaussian and a standard UKF takes over (strategy `ukf_particle_init`).
+> **Note - Core Concept:** A particle filter (PF) represents the state distribution by $`N`$ random weighted samples (particles) instead of a mean and a covariance. It makes **no Gaussian assumption** and applies Bayes' rule directly through the weights: there is no linearization, no Jacobian and no Kalman gain. Here, it is only used during the non-Gaussian phase following a partial initialization (unobserved azimuth and elevation, uniform distribution). At the first complete measurement, the particles are summarized by a Gaussian and a standard UKF takes over.
 
 ## 0. Bayesian Framework
 Every filter of this document approximates the same recursion on the posterior density $`p(X_k \mid Z_{1:k})`$:
 
 $$
-\text{Prediction:} \quad p(X_k \mid Z_{1:k-1}) = \int p(X_k \mid X_{k-1}) \, p(X_{k-1} \mid Z_{1:k-1}) \, dX_{k-1}
+\text{Prediction:} \quad p(X_k \mid Z_{1:k-1}) = \int p(X_k \mid X_{k-1}) p(X_{k-1} \mid Z_{1:k-1}) dX_{k-1}
 $$
 
 $$
-\text{Update:} \quad p(X_k \mid Z_{1:k}) \propto p(Z_k \mid X_k) \, p(X_k \mid Z_{1:k-1})
+\text{Update:} \quad p(X_k \mid Z_{1:k}) \propto p(Z_k \mid X_k) p(X_k \mid Z_{1:k-1})
 $$
 
 * **Kalman filters** (EKF, UKF, IEKF, CMKF) assume these densities are Gaussian: only the mean and covariance are propagated, and the update is linear ($`K_k`$).
 * **The particle filter** represents the density by weighted samples:
 
 $$
-p(X_k \mid Z_{1:k}) \approx \sum_{i=1}^{N} w_k^{(i)} \, \delta\left(X - X_k^{(i)}\right), \qquad \sum_{i=1}^{N} w_k^{(i)} = 1
+p(X_k \mid Z_{1:k}) \approx \sum_{i=1}^{N} w_k^{(i)} \delta\left(X - X_k^{(i)}\right), \qquad \sum_{i=1}^{N} w_k^{(i)} = 1
 $$
 
 The prediction moves the particles, the update changes their weights.
@@ -552,7 +552,7 @@ The prediction moves the particles, the update changes their weights.
 **PF Parameters:**
 * $`X^{(i)}`$, $`w^{(i)}`$: state and weight of particle $`i`$ ($`i = 1, \dots, N`$)
 * $`N`$: number of particles (the Monte Carlo samples of the partial initialization)
-* $`ESS`$: effective sample size (Section 4)
+* $`ESS`$: effective sample size (Section 5)
 * $`r_{ESS}`$: resampling ratio (e.g. 0.5)
 * $`ESS_{min}`$: minimal effective sample size at handover (e.g. 20)
 
@@ -565,7 +565,7 @@ $$
 X_0^{(i)} = f_{map}\left(r^{(i)}, \theta^{(i)}, \phi^{(i)}, v_u^{(i)}, v_v^{(i)}, v_w^{(i)}\right), \qquad w_0^{(i)} = \frac{1}{N}
 $$
 
-The exported state and covariance are the moments of the particles (Section 5), i.e. exactly the Gaussian initialization used by the other filters.
+The exported state and covariance are the moments of the particles (Section 4).
 
 ---
 
@@ -573,14 +573,26 @@ The exported state and covariance are the moments of the particles (Section 5), 
 Each particle follows the constant velocity model with its own random acceleration $`a^{(i)} \sim \mathcal{N}(0, \sigma_a^2 I_3)`$:
 
 $$
-X_{k|k-1}^{(i)} = F X_{k-1}^{(i)} + G \, a^{(i)}, \qquad G = \begin{bmatrix} \frac{\Delta t^2}{2} I_3 \\ \Delta t \, I_3 \end{bmatrix}
+X_{k|k-1}^{(i)} = F X_{k-1}^{(i)} + G a^{(i)}, \qquad G = \begin{bmatrix} \frac{\Delta t^2}{2} I_3 & \Delta t I_3 \end{bmatrix}^T
 $$
 
 The weights are unchanged. Since $`Q = \sigma_a^2 G G^T`$, this is the sampled equivalent of $`P_{k|k-1} = F P F^T + Q`$.
 
 ---
 
-## 4. Update (Weighting)
+## 4. Gaussian Summary (Exported State)
+
+**Moments of the particles** (exported at each step, used by the gating of the next filters and by the metrics):
+
+$$
+\hat{X}_{k|k} = \sum_{i=1}^{N} w^{(i)} X^{(i)}, \qquad P_{k|k} = \sum_{i=1}^{N} w^{(i)} \left(X^{(i)} - \hat{X}_{k|k}\right)\left(X^{(i)} - \hat{X}_{k|k}\right)^T
+$$
+
+The individual particles are only an internal representation: the output of the filter at each time step is this state and covariance. How it is obtained for each outcome of the update is specified at the end of each outcome (Section 5).
+
+---
+
+## 5. Update
 
 **Measurement Projection** (true non-linear function, applied to every particle):
 
@@ -588,7 +600,7 @@ $$
 \mathcal{Z}^{(i)} = h\left(X_{k|k-1}^{(i)}\right)
 $$
 
-**Gating** (on the moments of the projected particles, consistent with the other filters):
+**Gating** (Mahalanobis distance):
 
 $$
 \hat{Z}_k = \sum_{i=1}^{N} w^{(i)} \mathcal{Z}^{(i)}, \qquad S_k = \sum_{i=1}^{N} w^{(i)} \left(\mathcal{Z}^{(i)} - \hat{Z}_k\right)\left(\mathcal{Z}^{(i)} - \hat{Z}_k\right)^T + R
@@ -598,9 +610,17 @@ $$
 d^2 = (Z_{meas} - \hat{Z}_k)^T S_k^{-1} (Z_{meas} - \hat{Z}_k)
 $$
 
-Reject if $`d^2 > \chi^2_{M}(p)`$: the weights are unchanged and the particles keep being propagated. The gate tests the measurement against the **whole cloud**, not each particle.
+The gate tests the measurement against the **whole cloud**, not each particle.
 
 > **Note - Link with the UKF:** $`\hat{Z}_k`$ and $`S_k`$ are computed exactly as in the UKF, but with $`N`$ random particles instead of $`2N+1`$ deterministic sigma points.
+
+### Outcome 1 - Measurement Rejected: $`d^2 > \chi^2_{M}(p)`$
+
+No update: the particles and their weights are unchanged, $`X_{k|k}^{(i)} = X_{k|k-1}^{(i)}`$. They will be propagated again at the next prediction.
+
+**State at time $`k`$:** Gaussian summary (Section 4) of the predicted particles. Since the propagation is the sampled equivalent of the Kalman prediction (Section 3), it is the predicted state and covariance: $`\hat{X}_{k|k} = \hat{X}_{k|k-1}`$, $`P_{k|k} = P_{k|k-1}`$ (directly given by the standard prediction step in the implementation).
+
+### Outcome 2 - Measurement Accepted: $`d^2 \leq \chi^2_{M}(p)`$
 
 **Likelihood of each particle** (truncated to the available components, as for partial updates):
 
@@ -608,12 +628,12 @@ $$
 p\left(Z_{meas} \mid X^{(i)}\right) \propto \exp\left(-\frac{1}{2} \left(Z_{meas} - \mathcal{Z}^{(i)}\right)^T R^{-1} \left(Z_{meas} - \mathcal{Z}^{(i)}\right)\right)
 $$
 
-It only involves $`R`$: a particle is likely if its predicted measurement is close to the measurement, relative to the **sensor accuracy**.
+It only involves $`R`$: a particle is likely if its predicted measurement (which takes into account process noise) is close to the measurement, relative to the **sensor accuracy**.
 
 **Weight Update (Bayes' rule) & Normalization:**
 
 $$
-\tilde{w}^{(i)} = w^{(i)} \, p\left(Z_{meas} \mid X^{(i)}\right), \qquad w^{(i)} \leftarrow \frac{\tilde{w}^{(i)}}{\sum_{j=1}^{N} \tilde{w}^{(j)}}
+\tilde{w}^{(i)} = w^{(i)} p\left(Z_{meas} \mid X^{(i)}\right), \qquad w^{(i)} \leftarrow \frac{\tilde{w}^{(i)}}{\sum_{j=1}^{N} \tilde{w}^{(j)}}
 $$
 
 > **Note - Log Domain:** The likelihoods can underflow to zero ($`e^{-500}`$). The update is computed on $`\log \tilde{w}^{(i)} = \log w^{(i)} + \log p(Z_{meas} \mid X^{(i)})`$, and the maximum is subtracted before the exponential. This constant disappears with the normalization.
@@ -626,25 +646,68 @@ $$
 
 $`ESS = N`$ for uniform weights and $`ESS = 1`$ if a single particle carries all the weight: it is the number of particles actually representing the distribution.
 
-**Resampling** (if $`ESS < r_{ESS} N`$): $`N`$ particles are drawn among the current ones with probability $`w^{(i)}`$ (systematic resampling), and the weights are reset to $`1/N`$. Likely particles are duplicated, unlikely ones are removed.
+The next step depends on the type of measurement.
+
+#### Case 2a - Partial Measurement: Resampling
+
+**Resampling condition:**
+
+$$
+ESS < r_{ESS} N
+$$
+
+If the condition is not met, the weights are kept as they are. Otherwise, a new set of $`N`$ particles is drawn among the current ones, each particle being selected with probability $`w^{(i)}`$, and the weights are reset to $`1/N`$. Likely particles are duplicated, unlikely ones are removed.
+
+**Systematic Resampling Algorithm:**
+
+1. Cumulative weights: particle $`i`$ owns the interval $`[C_{i-1}, C_i)`$ of length $`w^{(i)}`$ on the segment $`[0, 1]`$:
+
+$$
+C_0 = 0, \qquad C_i = \sum_{j=1}^{i} w^{(j)}, \qquad C_N = 1
+$$
+
+2. A single random offset $`U \sim \mathcal{U}[0, 1)`$ defines $`N`$ equally spaced pointers:
+
+$$
+u_j = \frac{U + j}{N}, \qquad j = 0, \dots, N-1
+$$
+
+3. Each pointer selects the particle whose interval contains it, and all weights are reset:
+
+$$
+X_{new}^{(j)} = X^{(i)} \quad \text{such that} \quad C_{i-1} \leq u_j < C_i, \qquad w_{new}^{(j)} = \frac{1}{N}
+$$
+
+Particle $`i`$ is copied $`\lfloor N w^{(i)} \rfloor`$ or $`\lceil N w^{(i)} \rceil`$ times.
+
+> **Note - What Resampling Changes:** The represented distribution is unchanged (in expectation): only its representation changes, from few heavy particles to many particles with equal weights. The ESS returns to $`N`$, but no information is created: the copies are identical, and only diverge at the next prediction through their independent accelerations $`a^{(i)}`$.
 
 > **Note - Degeneracy:** Without resampling, after a few updates almost all the weight concentrates on a few particles and the others are wasted. Resampling refocuses the computation on the likely regions of the state space.
 
----
+**State at time $`k`$ (order of operations):**
+1. Weight update (Outcome 2).
+2. Gaussian summary (Section 4) computed with the updated weights: $`\hat{X}_{k|k}, P_{k|k}`$.
+3. Resampling, if the condition is met.
 
-## 5. Gaussian Summary & Handover
+The summary is computed **before** resampling: resampling does not change the represented distribution but adds random noise to its representation. It only prepares the particles for the next time step.
 
-**Moments of the particles** (exported at each step, used by the gating of the next filters and by the metrics):
+#### Case 2b - Complete Measurement: Handover
 
-$$
-\hat{X}_{k|k} = \sum_{i=1}^{N} w^{(i)} X^{(i)}, \qquad P_{k|k} = \sum_{i=1}^{N} w^{(i)} \left(X^{(i)} - \hat{X}_{k|k}\right)\left(X^{(i)} - \hat{X}_{k|k}\right)^T
-$$
-
-**Handover:** at the first accepted complete measurement, the state becomes Gaussian again (the angles are measured). After the weighting:
-* If $`ESS \geq ESS_{min}`$: $`\hat{X}_{k|k}, P_{k|k}`$ are taken from the particles, which are discarded. The track continues with the standard UKF.
+The angles are measured: the state becomes Gaussian again, and the particle phase ends (no resampling):
+* If $`ESS \geq ESS_{min}`$: $`\hat{X}_{k|k}, P_{k|k}`$ are taken from the particles (Section 4), which are discarded. The track continues with the standard UKF.
 * If $`ESS < ESS_{min}`$: the covariance estimated from too few particles is unreliable. Fallback: Gaussian initialization from the complete measurement (equivalent to a reset).
 
 > **Note - Number of Particles:** A precise measurement only selects the particles falling inside its likelihood region. For uniform angles over the field of view, the number of selected particles is roughly $`N \cdot \frac{\text{likelihood area}}{\text{field of view area}}`$ (e.g. $`\approx 36 \text{ deg}^2 / 8100 \text{ deg}^2`$ for $`\sigma = 3^{\circ}`$ over $`90^{\circ} \times 90^{\circ}`$). The more informative the measurement compared with the prior, the more particles are needed.
+
+---
+
+## 6. Decision Summary
+
+| Measurement | Weights | Then |
+|---|---|---|
+| Rejected by the gate (Outcome 1) | unchanged | particles propagated only |
+| Partial, accepted (Case 2a) | updated | resampling if $`ESS < r_{ESS} N`$ |
+| Complete, accepted (Case 2b) | updated | handover, end of the particle phase |
 
 > **Note - Combination with Gaussian Filters:** The particle phase is independent of the filter taking over: the handover only provides $`\hat{X}, P`$, so the same mechanism can precede an EKF, a UKF or an IEKF. The particle filter is used only where the Gaussian assumption fails, and the cheaper Gaussian filter everywhere else.
 

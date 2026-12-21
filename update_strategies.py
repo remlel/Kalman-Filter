@@ -477,8 +477,9 @@ class UKF_ParticleInit(UpdateStrategy):
         self.weights = w / np.sum(w)
         ess = 1.0 / np.sum(self.weights**2)
 
-        # ---| 4. Handover (complete measurement) or resampling |--- #
+        # ---| 4. Handover or Resampling |--- #
 
+        # Complete measurement: handover
         if np.all(mask):
             UKF_ParticleInit.handover_ess.append(ess)
             if ess >= self.config.ess_min_handover:
@@ -492,6 +493,7 @@ class UKF_ParticleInit(UpdateStrategy):
             self.particles, self.weights = None, None
             return True
 
+        # Partial measurement: resampling
         self.export_moments(tracker)
         if ess < self.config.ess_resample_ratio * len(self.particles):
             self.resample()
