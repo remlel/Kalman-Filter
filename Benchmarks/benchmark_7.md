@@ -9,7 +9,7 @@ Even with the process noise tuned on the dataset, the filters remain overconfide
 * **Isotropic process noise:** the acceleration variance is shared equally among the three axes ($`\sigma_{acc}^2 / 3 \approx 15.4`$ m²/s⁴ per axis). In the dataset, the actual per-axis variances are about 21 and 24 m²/s⁴ on the horizontal axes and 4 m²/s⁴ on the vertical axis: the horizontal maneuvers are underestimated.
 * **Temporal correlation:** a maneuver lasts several time steps, whereas the CV model assumes an acceleration independent from one step to the next. The prediction error therefore accumulates faster than predicted.
 
-Instead of extending the state with an acceleration (Constant Acceleration model), the **Adaptive Q** strategy keeps the CV model, but temporarily increases the uncertainty when the innovation indicates a maneuver.
+Instead of extending the state with an acceleration (Constant Acceleration model), the **Adaptive Q** strategy keeps the CV model, but temporarily increases the uncertainty when the innovation indicates a maneuver. Section 6 compares it with the simpler alternative of a larger fixed process noise.
 
 ---
 
@@ -67,7 +67,7 @@ The level of 70% with $`K_{ema} = 1`$ is retained as a moderate compromise.
 
 The Adaptive Q increases the availability of all filters, with a moderate effect on the global errors, which slightly increase as more difficult states are retained.
 
-The gain is small for the CMKF. A possible explanation is that the inflation is driven by the position innovation only, while the rejections of the CMKF mainly come from its Doppler gate (Benchmark 3).
+The gain is small for the CMKF. Its inflation is driven by the Mahalanobis distance of the Cartesian position update only, the radial velocity being gated separately afterwards. During a maneuver, the velocity error appears immediately in the Doppler innovation, but only marginally in the position innovation (about $`\frac{1}{2} a \Delta t^2`$ per step). The inflation is therefore rarely triggered, and when the Doppler gate rejects the measurement, the rollback also cancels it. This is consistent with the dominant role of the Doppler gate in the rejections of the CMKF (Benchmark 3).
 
 The gain is much larger for the IEKF, for a structural reason. Its entry gate (99.9%) is applied before the inflation, and its final gate (95%) after the inflation. A measurement exceeding the nominal gate because of a maneuver can therefore be accepted once the covariance has been inflated. This is the only filter for which the Adaptive Q can rescue the current measurement. With an entry gate at 95%, the gain of the IEKF falls to +0.20 percentage points, i.e. the same order as the other filters.
 
@@ -108,10 +108,32 @@ For the IEKF, the Adaptive Q slightly degrades the position and velocity errors 
 
 ---
 
-## 6. Conclusion
+## 6. Adaptive Q versus a Larger Fixed Q
 
-The Adaptive Q compensates part of the limitations of the static CV model. With the nominal gating, it consistently improves the availability of all filters by 0.10 to 0.40 percentage points, and for the standard EKF, it also improves the estimation on common states. The best results are obtained without smoothing ($`K_{ema} = 1`$), the maneuver level controlling the trade-off between availability and accuracy.
+A mean Mahalanobis error above 6 indicates that the nominal process noise is too small. The simplest alternative to the Adaptive Q is therefore to increase the fixed process noise. The standard EKF without partial measurements is evaluated with Q multiplied by a constant factor:
 
-Its effect is much stronger when the inflation takes place between a permissive entry gate and the nominal gate, as with the IEKF: the Adaptive Q then rescues measurements during maneuvers, reaching the highest availability of this study (95.88%), at the cost of a slight degradation of the accuracy.
+| Configuration | Track Availability | Position Error [m] | Velocity Error [m/s] | Mahalanobis Error | NLL Error |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Static Q (nominal) | 92.98% | 1.70 / 4.96 | 2.55 / 8.46 | 9.09 / 34.65 | 8.81 / 21.99 |
+| Adaptive Q | 93.28% | 1.71 / 4.99 | 2.56 / 8.47 | 8.94 / 33.60 | 8.73 / 21.47 |
+| Static Q ×1.5 | 94.56% | 1.65 / 4.82 | 2.53 / 8.60 | 7.84 / 28.49 | 8.54 / 19.24 |
+| Static Q ×3 | 95.53% | 1.51 / 4.46 | 2.44 / 8.32 | 5.76 / 19.08 | 8.20 / 15.50 |
+| Static Q ×5 | 96.43% | 1.44 / 4.22 | 2.38 / 7.99 | 4.71 / 15.93 | 8.18 / 14.43 |
+| Adaptive Q on Static Q ×3 | 95.77% | 1.52 / 4.47 | 2.45 / 8.29 | 5.77 / 19.43 | 8.20 / 15.59 |
 
-Across the whole study, the **UKF + Heuristic Reset with Adaptive Q** provides the best balance: the highest availability with the nominal gating (95.03%), with estimation errors close to the best configurations. The **IEKF with Adaptive Q** is the best choice when availability is the priority.
+* **A larger fixed Q improves all metrics simultaneously.** A factor of 1.5 already outperforms the Adaptive Q on every metric, which is confirmed in benchmark mode (shared lifetime 98.2% / 99.6%: position error 1.60 m versus 1.70 m, Mahalanobis error 7.27 versus 8.91). With a factor of 3, the mean Mahalanobis error is 5.76: the filter becomes consistent. Beyond, the filter becomes conservative (Mahalanobis error below 6), and the velocity error increases again for larger factors (2.43 m/s with a factor of 10).
+* **The inflation of the Adaptive Q is bounded by the gating.** With the nominal gate, the inflation factor cannot exceed $`\chi^2(95\%) / \chi^2(70\%) \approx 1.9`$ for a complete measurement. In practice, the EKF inflates its covariance on 6.3% of the updates only, with a median factor of 1.24. For the IEKF, the factor is bounded by its entry gate instead (8.3% of the updates, up to 3.8). This is too weak to compensate a process noise underestimated by a factor of about 3.
+* **Origin of the underestimation.** The anisotropy of the acceleration explains at most a factor of about 1.6 on the horizontal axes. The main cause is the temporal correlation of the maneuvers: the per-axis variance is a correct estimate of the instantaneous acceleration variance, but the CV model assumes an acceleration independent from one step to the next. Since a maneuver lasts several seconds, the velocity drift accumulates much faster than modeled, and the effective process noise required is larger than the instantaneous variance.
+* **On top of a properly sized Q, the Adaptive Q brings little.** For the EKF, the gain falls to +0.24 percentage points, with nearly identical errors on common states. For the IEKF, the availability still increases (96.86% versus 95.62%), at the cost of a slight degradation on common states (position error 1.53 m versus 1.50 m, Mahalanobis error 5.71 versus 5.44).
+
+The nominal process noise is nevertheless kept throughout the study (see the benchmark README): all filters share the same, physically reasonable value, which keeps the comparisons relevant, but the absolute performance levels would be improved by a larger process noise.
+
+---
+
+## 7. Conclusion
+
+With the nominal process noise, the Adaptive Q improves the availability of all filters by 0.10 to 0.40 percentage points, and for the standard EKF, it also improves the estimation on common states. The best results are obtained without smoothing ($`K_{ema} = 1`$), the maneuver level controlling the trade-off between availability and accuracy.
+
+However, a larger fixed process noise performs better on every metric. The gain of the Adaptive Q mainly comes from partially compensating an underestimated process noise, and the inflation it can apply is bounded by the gating. A properly sized fixed Q is therefore the first step. The Adaptive Q is only clearly beneficial when the inflation can rescue measurements, i.e. when it takes place between a permissive entry gate and the nominal gate, as with the IEKF: it then reaches the highest availability of this study (95.88% with the nominal Q), at the cost of a slight degradation of the accuracy.
+
+With the common nominal process noise of this study, the **UKF + Heuristic Reset with Adaptive Q** provides the best balance (95.03% availability with the nominal gating, with estimation errors close to the best configurations), and the **IEKF with Adaptive Q** is the best choice when availability is the priority.

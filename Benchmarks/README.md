@@ -35,7 +35,7 @@ This artificial degradation is intended to provide a representative and controll
 
 > **Note:** These figures characterize the measurement availability in the dataset and should not be interpreted as theoretical upper bounds on tracking availability.
 
-> **Process noise and reproducibility:** The constant-velocity model uses a data-driven acceleration standard deviation σ_acc = 6.79 m/s² (square root of the trace of the 3D acceleration covariance). The 3D variance is shared equally among the three axes, so the variance injected in Q on each axis is σ_acc²/3 ≈ 15.4 m²/s⁴. Monte Carlo partial initializations use a fixed random seed for reproducibility.
+> **Process noise:** The constant-velocity model uses a data-driven acceleration standard deviation σ_acc = 6.79 m/s² (square root of the trace of the 3D acceleration covariance), shared equally among the three axes: the variance injected in Q on each axis is σ_acc²/3 ≈ 15.4 m²/s⁴. This value is not perfectly consistent: the filters remain overconfident (mean Mahalanobis error of about 9 instead of 6 for the standard EKF). It is nevertheless kept identical for all filters throughout the benchmarks, which keeps the comparisons between filters relevant. A better-suited tuning of the process noise is analyzed in Benchmark 7.
 
 ---
 
@@ -68,6 +68,8 @@ In summary:
 | **Evaluation Mode** | Characterize the global performance of each configuration |
 | **Benchmark Mode** | Fairly compare different configurations on common estimated states |
 
+> **Reproducibility:** Monte Carlo partial initializations use 1,000 samples and a fixed random seed. The variability due to the random draw was evaluated by running the different filters with several seeds: the track availability varies by at most about ±0.05 percentage points.
+
 ---
 
 ## 4. Benchmark Structure
@@ -78,10 +80,26 @@ The benchmarks are organized as follows:
 
 Initial characterization of the current standard EKF and the impact of partial initialization and partial updates.
 
-### Benchmark 2 — 
+### Benchmark 2 — Robust Partial Initialization with Restart
 
-### Benchmark 3 — 
+Restart strategies for the EKF to recover from unreliable partial initializations: Full Restart (full state re-initialization) and Hybrid Restart (position re-initialized, predicted velocity preserved), with different covariance-based restart thresholds.
 
-### Benchmark 4 — 
+### Benchmark 3 — Converted Measurement Kalman Filter
 
-### ...
+Converted Measurement Kalman Filter (CMKF): the radar measurement is converted into Cartesian coordinates to perform a linear position update, combined with a Doppler gating. Analysis of its measurement selectivity and of its interaction with the constant-velocity model.
+
+### Benchmark 4 — Unscented Kalman Filter
+
+Standard Unscented Kalman Filter (UKF), which propagates sigma points through the nonlinear measurement model instead of linearizing it. Identification of its limitation on partial initializations, where the state distribution is far from Gaussian.
+
+### Benchmark 5 — Tuned Unscented Kalman Filter
+
+Extensions of the UKF addressing partial initializations: UKF with Heuristic Reset, and UKF with Particle Initialization (a particle filter used during the partial-initialization phase, before a handover to the UKF). The Gaussian Mixture UKF is discussed as an alternative.
+
+### Benchmark 6 — Iterated Extended Kalman Filter
+
+Iterated Extended Kalman Filter (IEKF), which iteratively re-linearizes the measurement model around the updated state, with a two-stage gating (permissive entry gate, nominal final gate).
+
+### Benchmark 7 — Transition Model: Adaptive Q
+
+Adaptive process noise for the constant-velocity model: the covariance is inflated when the innovation indicates a maneuver. Tuning of the mechanism and evaluation on the best configuration of each filter family.

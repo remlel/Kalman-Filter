@@ -142,6 +142,12 @@ When a partial initialization occurs (e.g., missing azimuth and elevation), the 
 
 When the UKF represents this strongly non-Gaussian uncertainty using only a mean and covariance, the resulting sigma points cannot accurately capture the actual shape of the distribution. After propagation through the nonlinear measurement function, the transformed distribution may therefore be poorly represented, potentially leading to an inaccurate predicted state, distorted covariance, and consequently less effective gating or Kalman gains.
 
+<p align="center">
+  <img src="../Upload/UKF_sigma_points.png" width="900">
+</p>
+
+<p align="center"><i>UKF after a partial initialization, on a scenario of the dataset. (a) With α = 10⁻³, the 13 sigma points all lie within 2.5 cm of the predicted state, at the center of the Gaussian approximation and 17.9 m away from the target: the Unscented Transform behaves as a linearization at the center of the distribution. Even with α = 1, the sigma points describe the Gaussian ellipsoid, not the spherical shell. (b) At the first complete measurement, the UKF update lies 3.3 m away from the target, with a posterior covariance much wider than the measurement uncertainty along the X axis.</i></p>
+
 Conversely, the Full Restart Heuristic avoids this issue by discarding the previous state information when the uncertainty becomes excessive, while the CMKF addresses the problem differently by applying the appropriate processing directly in the measurement space before filtering.
 
 ### 5.3 Proposed Solutions and Future Work
